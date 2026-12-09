@@ -1,0 +1,3 @@
+# El pipeline solo usa la biblioteca estándar de Python 3.10+.
+# Para las capturas de prueba opcionales:
+# playwright==1.48.0

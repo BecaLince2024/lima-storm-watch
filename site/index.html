@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lima Storm Watch</title>
+<meta name="claude:search" content="Panel meteorológico interactivo para los 50 distritos de Lima y Callao: probabilidad de lluvia, acumulados, comparación de modelos ECMWF, GFS e ICON, ensambles, atmósfera, El Niño costero y avisos oficiales. Se navega con un mapa de distritos coloreado, una línea de tiempo de pronóstico y tarjetas por distrito. Estética oscura azul marino tipo app del clima y centro de monitoreo.">
+<meta name="description" content="Inteligencia meteorológica para Lima y Callao. Anticipa el clima. Protege lo que importa.">
+<meta name="theme-color" content="#050B18">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050B18'/%3E%3Cpath d='M18 40a10 10 0 0 1 2-19.8A13 13 0 0 1 45 24a8 8 0 0 1 1 16z' fill='%2300D4FF'/%3E%3Cpath d='M14 50c6-4 12 4 18 0s12 4 18 0' stroke='%2300E5C3' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: centro de monitoreo sereno y preciso; lenguaje claro, cifras grandes.
+   IDEA: la consola de un pronosticador — mapa protagonista, instrumentos alrededor.
+   PICTURE: mapa vectorial de los 50 distritos sobre el mar, coloreado por la capa elegida.
+   COLOUR and TYPE: azul marino profundo #050B18, cian #00D4FF y turquesa; Manrope titulares, Inter cifras tabulares.
+   LAYOUT: cabecera de estado, héroe "¿Lloverá en Lima?", mapa 65/35, luego bandas de análisis. */
+:root{color-scheme:light dark;
+--bg:light-dark(#F3F6FB,#050B18);--bg2:light-dark(#E8EEF7,#0B1426);--sf:light-dark(#FFFFFF,#101D33);--sf2:light-dark(#F6F8FC,#13233E);
+--ink:light-dark(#0B1426,#F8FAFC);--mut:light-dark(#4A5A73,#94A3B8);--line:light-dark(#D5DEEA,#1C2E4D);
+--blue:#2979FF;--cyan:light-dark(#0087B8,#00D4FF);--teal:light-dark(#00977F,#00E5C3);--violet:#8B5CF6;
+--g:#22C55E;--y:#FACC15;--o:#F97316;--r:#EF4444;--gr:#64748B;--sea:light-dark(#CFE0F2,#07142A);--land:light-dark(#FFFFFF,#0F1E36)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:76px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;font-feature-settings:"tnum" 1}
+h1,h2,h3{font-family:Manrope,Inter,sans-serif;line-height:1.08;text-wrap:balance;margin:0}
+h2{font-size:clamp(24px,3vw,34px);font-weight:800}h3{font-size:18px;font-weight:700}
+.band{padding:clamp(24px,4vw,56px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.mut{color:var(--mut)}.small{font-size:13px}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.card{background:var(--sf);border:1px solid var(--line);border-radius:18px;padding:18px}
+.btn{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--sf);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{border-color:var(--cyan)}.btn[aria-pressed=true],.btn.on{background:var(--cyan);color:#04121F;border-color:var(--cyan)}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+input,select{font:16px Inter,sans-serif;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--sf);color:var(--ink);padding:0 12px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.lv-verde{--lv:var(--g)}.lv-amarillo{--lv:var(--y)}.lv-naranja{--lv:var(--o)}.lv-rojo{--lv:var(--r)}.lv-gris{--lv:var(--gr)}
+.lv{background:color-mix(in srgb,var(--lv) 18%,transparent);color:var(--ink);border:1px solid color-mix(in srgb,var(--lv) 55%,transparent)}
+.lv::before{content:"";width:9px;height:9px;border-radius:2px;background:var(--lv)}
+.lv-amarillo.lv::before{border-radius:50%}.lv-naranja.lv::before{transform:rotate(45deg)}.lv-rojo.lv::before{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.fig{position:relative;min-height:300px}.fig>div{position:absolute;inset:0}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.skel{background:linear-gradient(90deg,var(--sf) 0,var(--sf2) 50%,var(--sf) 100%);background-size:200% 100%;animation:sk 1.4s infinite}@keyframes sk{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+#intro{position:fixed;inset:0;z-index:2000;background:radial-gradient(circle at 50% 60%,#0B2A55 0,#050B18 70%);display:grid;place-items:center;color:#F8FAFC;transition:opacity .6s}
+#intro.out{opacity:0;pointer-events:none}
+#intro svg{width:min(78vw,420px);height:auto}
+#intro .zoom{transform-origin:217px 236px;animation:zm 2.8s cubic-bezier(.6,0,.2,1) forwards}
+@keyframes zm{0%{transform:scale(1)}100%{transform:scale(7)}}
+#intro .msg{position:absolute;bottom:14vh;text-align:center;font:600 15px Inter;letter-spacing:.02em;opacity:.85}
+#intro .skip{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px;background:transparent;color:#F8FAFC;border-color:#2A3F66}
+</style>
+<div id="intro" hidden aria-hidden="true">
+  <svg viewBox="0 0 400 400" role="img" aria-label="Aproximación de la Tierra a Lima">
+    <defs><radialGradient id="gl" cx="40%" cy="35%"><stop offset="0" stop-color="#2E6BD6"/><stop offset="1" stop-color="#071A3A"/></radialGradient></defs>
+    <g class="zoom">
+      <circle cx="200" cy="200" r="150" fill="url(#gl)"/>
+      <path d="M190 130c18-6 34 2 40 16 8 4 18 6 20 18-2 14-12 18-14 30-4 14-12 22-16 36-4 10-12 18-20 22-6-14-4-30-10-42-10-10-12-24-10-36 2-18 2-34 10-44z" fill="#0E3B5E" stroke="#00E5C3" stroke-width="1.2"/>
+      <circle cx="217" cy="236" r="3.2" fill="#00D4FF"><animate attributeName="r" values="3;6;3" dur="1.4s" repeatCount="indefinite"/></circle>
+      <circle cx="200" cy="200" r="150" fill="none" stroke="#00D4FF" stroke-opacity=".35"/>
+    </g>
+  </svg>
+  <div class="msg" id="introMsg">Sudamérica · Perú · Lima Metropolitana</div>
+  <button class="btn skip" id="skipIntro">Omitir</button>
+</div>
+
+<style>
+header.top{position:sticky;top:0;z-index:900;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.topin{max-width:1400px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:8px max(3vw,12px);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.brand b{font:800 17px Manrope;letter-spacing:.04em}.brand small{display:block;font-size:12px;color:var(--mut)}
+.stat{display:flex;gap:14px;align-items:center;font-size:13px;flex-wrap:wrap}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--g);margin-right:6px}.dot.stale{background:var(--o)}.dot.off{background:var(--r)}
+#search{width:min(240px,46vw)}
+.iconbtn{width:44px;padding:0;justify-content:center;position:relative}
+.badge{position:absolute;top:4px;right:4px;background:var(--o);color:#000;font-size:11px;font-weight:700;border-radius:99px;padding:0 5px}
+#notifs{position:absolute;right:max(3vw,12px);top:60px;width:min(380px,92vw);max-height:70vh;overflow:auto;z-index:950;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+@media(max-width:1500px){#upd{display:none}}
+@media(min-width:761px){#search{width:200px}}
+@media(max-width:760px){.stat .hide-s{display:none}#search{display:none}.brand small{display:none}}
+</style>
+<header class="top">
+  <div class="topin">
+    <a class="brand" href="#inicio" style="color:inherit;text-decoration:none" aria-label="Lima Storm Watch, inicio">
+      <svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0B1426"/><path d="M18 40a10 10 0 0 1 2-19.8A13 13 0 0 1 45 24a8 8 0 0 1 1 16z" fill="#00D4FF"/><path d="M14 50c6-4 12 4 18 0s12 4 18 0" stroke="#00E5C3" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="48" cy="16" r="5" fill="none" stroke="#2979FF" stroke-width="2"/></svg>
+      <span><b>LIMA STORM WATCH</b><small>Inteligencia meteorológica para Lima y Callao</small></span>
+    </a>
+    <div class="stat">
+      <span class="num" id="clock" title="Hora de Lima">--:--</span>
+      <span class="hide-s"><span class="dot" id="connDot"></span><span id="conn">Cargando…</span></span>
+      <span class="hide-s mut" id="upd"></span>
+    </div>
+    <input id="search" list="dlist" placeholder="Buscar distrito…" aria-label="Buscar distrito"><datalist id="dlist"></datalist>
+    <button class="btn iconbtn" id="themeBtn" aria-label="Cambiar tema claro u oscuro"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+    <button class="btn iconbtn" id="bellBtn" aria-label="Notificaciones" aria-expanded="false">🔔<span class="badge" id="bellN" hidden></span></button>
+    <button class="btn iconbtn" id="shareBtn" aria-label="Compartir pronóstico">⤴</button>
+    <button class="btn iconbtn" id="refreshBtn" aria-label="Actualizar ahora">↻</button>
+  </div>
+  <div class="card" id="notifs" hidden role="dialog" aria-label="Centro de notificaciones"></div>
+</header>
+
+<style>
+#inicio{position:relative;overflow:hidden;isolation:isolate}
+#sky{position:absolute;inset:0;z-index:-1;transition:background 1s}
+.sky-clear{background:linear-gradient(160deg,#1D5FD1 0,#0B2E66 55%,var(--bg) 100%)}
+.sky-cloud{background:linear-gradient(160deg,#3A4E6E 0,#1A2A44 55%,var(--bg) 100%)}
+.sky-rain{background:linear-gradient(160deg,#21375A 0,#0F1D33 55%,var(--bg) 100%)}
+.sky-night{background:linear-gradient(160deg,#0A1840 0,#060E24 60%,var(--bg) 100%)}
+.sky-storm{background:linear-gradient(160deg,#2B2346 0,#141427 60%,var(--bg) 100%)}
+#skyfx{position:absolute;inset:0;z-index:-1;width:100%;height:100%}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:end;color:#F8FAFC}
+.hero h1{font-size:clamp(34px,5vw,56px);font-weight:800}
+.hero .q{font:700 15px Manrope;color:#9FE9FF;margin-bottom:10px}
+.big{font:800 clamp(56px,9vw,104px)/0.95 Manrope;letter-spacing:-.03em}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
+.kpi{background:rgba(6,16,36,.45);border:1px solid rgba(148,163,184,.25);border-radius:14px;padding:12px;backdrop-filter:blur(8px)}
+.kpi b{display:block;font:700 22px Manrope}.kpi span{font-size:12px;color:#B8C6DA}
+.herocard{background:rgba(6,16,36,.5);border:1px solid rgba(148,163,184,.28);border-radius:22px;padding:20px;backdrop-filter:blur(10px)}
+.herocard select{background:rgba(6,16,36,.6);color:#F8FAFC;border-color:#2A3F66;width:100%}
+@media(max-width:820px){.hero{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section id="inicio" class="band">
+  <div id="sky" class="sky-night"></div><canvas id="skyfx" aria-hidden="true"></canvas>
+  <div class="wrap hero">
+    <div>
+      <div class="q">¿Lloverá en Lima?</div>
+      <h1 id="headline">Cargando datos meteorológicos…</h1>
+      <p id="subline" style="color:#C9D6E8;max-width:62ch;margin:.8em 0 0"></p>
+      <div class="kpis" id="cityKpis"></div>
+    </div>
+    <div class="herocard" aria-live="polite">
+      <label class="small" for="heroSel" style="color:#B8C6DA">Distrito seleccionado</label>
+      <select id="heroSel"></select>
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:14px">
+        <div><div class="big num" id="heroProb">--</div><div class="small" style="color:#B8C6DA">probabilidad de lluvia ≥0,1 mm en 24 h (ensamble)</div></div>
+        <div id="heroIcon" style="width:88px;height:88px;flex:none"></div>
+      </div>
+      <div class="kpis" id="heroKpis"></div>
+      <p class="small" id="heroNote" style="color:#B8C6DA;margin:.8em 0 0"></p>
+    </div>
+  </div>
+</section>
+
+<style>
+.qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-top:18px}
+.qa div{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:14px}
+.qa b{display:block;font:700 14px Manrope;margin-bottom:4px;color:var(--cyan)}
+.atmo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-top:14px}
+.atmo ul{margin:6px 0 0;padding-left:18px}
+</style>
+<section class="band" id="reporte" style="padding-top:28px">
+  <div class="wrap">
+    <h2>Reporte ejecutivo</h2>
+    <p class="mut" id="repMeta" style="margin:.4em 0 0"></p>
+    <div class="qa" id="qa"></div>
+    <h3 style="margin-top:28px">¿Qué está pasando en la atmósfera?</h3>
+    <div class="atmo" id="whyBox"></div>
+  </div>
+</section>
+
+<style>
+.mapgrid{display:grid;grid-template-columns:minmax(0,65fr) minmax(0,35fr);gap:16px}
+#map{height:min(70vh,620px);min-height:420px;border-radius:18px;border:1px solid var(--line);background:var(--sea)}
+.leaflet-container{background:var(--sea);font:13px Inter,sans-serif}
+.leaflet-tooltip{background:var(--sf);color:var(--ink);border:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.leaflet-control-zoom a{background:var(--sf)!important;color:var(--ink)!important;border-color:var(--line)!important}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.ramp{height:10px;width:180px;border-radius:5px}
+#timebar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#tslider{flex:1 1 200px;accent-color:var(--cyan);min-height:44px}
+.side{display:flex;flex-direction:column;gap:12px}
+.mini td,.mini th{overflow-wrap:anywhere;padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}.mini td.r,.mini th.r{text-align:right}
+@media(max-width:900px){.mapgrid{grid-template-columns:1fr}#map{height:62vh}}
+</style>
+<section class="band" id="mapa" style="background:var(--bg2)">
+  <div class="wrap" style="max-width:1400px">
+    <h2>Mapa meteorológico</h2>
+    <p class="mut" style="margin:.4em 0 0">Datos de modelos numéricos (no radar). Toca un distrito para ver su detalle.</p>
+    <div class="ctl">
+      <label class="small" for="layerSel">Capa</label>
+      <select id="layerSel"></select>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="mapgrid">
+      <div>
+        <div id="map" role="region" aria-label="Mapa de distritos de Lima y Callao"></div>
+        <div id="timebar" class="card" style="margin-top:10px;padding:10px 12px">
+          <button class="btn iconbtn" id="tPrev" aria-label="Hora anterior">⏮</button>
+          <button class="btn iconbtn" id="tPlay" aria-label="Reproducir pronóstico">▶</button>
+          <button class="btn iconbtn" id="tNext" aria-label="Hora siguiente">⏭</button>
+          <input type="range" id="tslider" min="0" max="71" value="0" aria-label="Hora del pronóstico">
+          <select id="tSpeed" aria-label="Velocidad"><option value="900">1×</option><option value="450">2×</option><option value="220">4×</option></select>
+          <select id="tRange" aria-label="Horizonte"><option value="71">72 h</option><option value="167">7 días</option></select>
+          <span class="num" id="tLabel" style="min-width:140px">--</span>
+        </div>
+        <p class="small mut" id="layerSrc" style="margin:.5em 0 0"></p>
+      </div>
+      <div class="side">
+        <div class="card" id="distPanel"></div>
+        <div class="card"><h3>Distritos con mayor señal</h3><table class="mini" style="width:100%;border-collapse:collapse;margin-top:8px" id="topTbl"></table></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.hours{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 12px}
+.hr{flex:none;width:96px;scroll-snap-align:start;background:var(--sf);border:1px solid var(--line);border-radius:16px;padding:10px;text-align:center}
+.hr.wet{border-color:var(--cyan);background:color-mix(in srgb,var(--cyan) 10%,var(--sf))}
+.hr .h{font-weight:700}.hr .t{font:700 22px Manrope}.hr div{font-size:12px}
+.hr svg{width:40px;height:40px;margin:2px auto;display:block}
+</style>
+<section class="band" id="horario">
+  <div class="wrap">
+    <h2 id="hTitle">Pronóstico horario</h2>
+    <div class="ctl" id="hzBtns"></div>
+    <div class="ctl"><button class="btn on" id="viewCards" aria-pressed="true">Tarjetas</button><button class="btn" id="viewChart" aria-pressed="false">Gráfico</button></div>
+    <div id="hourCards" class="hours" tabindex="0" aria-label="Tarjetas horarias"></div>
+    <div class="fig" id="hourChartWrap" hidden style="min-height:340px"><div id="hourChart"></div></div>
+    <p class="small mut" id="hSrc"></p>
+  </div>
+</section>
+
+<style>
+.dcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px;margin-top:14px}
+.dc{background:var(--sf);border:1px solid var(--line);border-radius:16px;padding:14px;cursor:pointer;text-align:left;color:inherit;font:inherit;width:100%}
+.dc:hover,.dc.sel{border-color:var(--cyan)}.dc.prio{box-shadow:inset 3px 0 0 var(--teal)}
+.dc .row{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.dc .p{font:800 28px Manrope}.dc svg.spark{width:100%;height:30px;display:block;margin-top:6px}
+.fav{background:none;border:0;color:var(--mut);font-size:20px;cursor:pointer;min-width:44px;min-height:44px}
+.fav.on{color:var(--y)}
+table.full{border-collapse:collapse;width:100%;font-size:13px}
+table.full th,table.full td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+table.full td.r,table.full th.r{text-align:right}
+table.full th{position:sticky;top:0;background:var(--sf2);cursor:pointer}
+</style>
+<section class="band" id="distritos" style="background:var(--bg2)">
+  <div class="wrap">
+    <h2>Los 50 distritos</h2>
+    <div class="ctl">
+      <input id="fName" placeholder="Filtrar por nombre" aria-label="Filtrar por nombre">
+      <select id="fZone" aria-label="Zona"><option value="">Todas las zonas</option></select>
+      <select id="fSort" aria-label="Ordenar">
+        <option value="riesgo">Ordenar por riesgo</option><option value="prob">Por probabilidad 72 h</option>
+        <option value="pp">Por acumulado 72 h</option><option value="nombre">Por nombre</option></select>
+      <button class="btn" id="fFav" aria-pressed="false">★ Favoritos</button>
+      <button class="btn" id="cmpBtn">Comparar seleccionados (<span id="cmpN">0</span>)</button>
+    </div>
+    <div class="fig" id="cmpWrap" hidden style="min-height:320px"><div id="cmpChart"></div></div>
+    <div class="dcards" id="dCards"></div>
+    <h3 style="margin-top:30px">Tabla distrital completa</h3>
+    <div class="ctl"><button class="btn" id="csvBtn">Exportar CSV</button><button class="btn" id="csvCopy">Copiar CSV</button><span class="small mut" id="csvMsg"></span></div>
+    <div class="scroll card" style="padding:0;max-height:560px"><table class="full" id="fullTbl"></table></div>
+    <p class="small mut">N/D = no disponible. La precipitación observada no está disponible porque no existe un servicio público de estaciones SENAMHI en tiempo real.</p>
+  </div>
+</section>
+
+<section class="band" id="modelos">
+  <div class="wrap">
+    <h2>Comparador de modelos</h2>
+    <p class="mut" id="mSub" style="margin:.4em 0 1em"></p>
+    <div class="grid2">
+      <div class="card"><h3>Acumulado previsto (mm)</h3><div class="fig"><div id="mChart"></div></div></div>
+      <div class="card"><h3>Dispersión del ensamble (mm/h)</h3><div class="fig"><div id="eChart"></div></div></div>
+    </div>
+    <div class="scroll card" style="margin-top:16px"><table class="full" id="mTbl"></table></div>
+    <p class="small mut">La coincidencia entre modelos deterministas no es una probabilidad calibrada. Las probabilidades salen de la fracción de miembros de ensamble.</p>
+    <h3 style="margin-top:26px">Mapa de calor: probabilidad horaria de lluvia por distrito (ensamble)</h3>
+    <div class="card" style="margin-top:10px"><div class="fig" style="min-height:900px"><div id="heat"></div></div></div>
+  </div>
+</section>
+
+<style>
+.vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px;margin-top:14px}
+.vcard h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.vcard .v{font:800 26px Manrope}
+.vcard .fig{min-height:190px}
+.sci{display:none}body.scimode .sci{display:block}body.scimode .cit{display:none}
+</style>
+<section class="band" id="atmosfera" style="background:var(--bg2)">
+  <div class="wrap">
+    <h2>Centro de inteligencia atmosférica</h2>
+    <div class="ctl"><button class="btn on" id="modeCit" aria-pressed="true">Modo ciudadano</button><button class="btn" id="modeSci" aria-pressed="false">Modo científico</button></div>
+    <p class="mut" id="atmSub"></p>
+    <div class="vgrid" id="vgrid"></div>
+    <div class="card" style="margin-top:14px"><h3>Perfil vertical (ahora)</h3><div class="fig"><div id="profile"></div></div></div>
+  </div>
+</section>
+
+<style>
+.nino-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch}
+.nino-stat{background:linear-gradient(140deg,#7A1F1F,#C2410C 60%,#F97316);color:#fff;border-radius:22px;padding:22px}
+.nino-stat .big{font-size:clamp(48px,7vw,84px)}
+@media(max-width:820px){.nino-hero{grid-template-columns:1fr}}
+</style>
+<section class="band" id="nino">
+  <div class="wrap">
+    <h2>Monitoreo de El Niño</h2>
+    <p class="mut" style="margin:.4em 0 1em">Riesgo estacional, no pronóstico de lluvia inmediata: una anomalía oceánica no garantiza lluvia en un distrito concreto.</p>
+    <div class="nino-hero">
+      <div class="nino-stat" id="ninoStat"></div>
+      <div class="card" id="enfenCard"></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h3>Anomalías semanales (°C)</h3><div class="fig"><div id="nWeekly"></div></div><p class="small mut">NOAA CPC (OISST v2.1, base 1991–2020).</p></div>
+      <div class="card"><h3>Temperatura del mar frente a Lima (°C)</h3><div class="fig"><div id="nSst"></div></div><p class="small mut" id="sstSrc"></p></div>
+      <div class="card"><h3>Niño 1+2 frente a eventos históricos</h3><div class="fig"><div id="nHist"></div></div><p class="small mut">Anomalía mensual Niño 1+2 (CPC), mes 1 = enero del año de inicio.</p></div>
+      <div class="card"><h3>ONI (Niño 3.4) e ICEN aproximado</h3><div class="fig"><div id="nOni"></div></div><p class="small mut">El ICEN oficial lo calcula el IGP con ERSST; aquí se muestra una aproximación con datos CPC.</p></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.al{border-left:4px solid var(--lv,var(--gr));padding:12px 14px;border-radius:12px;background:var(--sf);border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:10px}
+</style>
+<section class="band" id="alertas" style="background:var(--bg2)">
+  <div class="wrap">
+    <h2>Centro de alertas</h2>
+    <div class="grid2" style="margin-top:14px">
+      <div><h3>Avisos oficiales (SENAMHI · ENFEN)</h3><p class="small mut">Se muestran tal como los emite la fuente. Son independientes del semáforo analítico.</p><div id="offAl"></div></div>
+      <div><h3>Semáforo analítico de esta plataforma</h3><p class="small mut">Referencias exploratorias (0,1 · 0,5 · 1 · 3 · 5 · 10 mm), no umbrales oficiales de peligro.</p><div id="anAl"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3>Recomendaciones preventivas</h3><ul id="recs" style="margin:.5em 0 0;padding-left:20px"></ul></div>
+  </div>
+</section>
+
+<section class="band" id="calidad">
+  <div class="wrap">
+    <h2>Calidad de datos y validación</h2>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card"><h3>Fuentes en esta corrida</h3><table class="mini" style="width:100%;border-collapse:collapse;margin-top:8px" id="srcTbl"></table></div>
+      <div class="card"><h3>No disponible (y por qué)</h3><ul id="naList" style="padding-left:18px;margin:.5em 0 0"></ul></div>
+      <div class="card"><h3>Advertencias metodológicas</h3><ul id="warnList" style="padding-left:18px;margin:.5em 0 0"></ul></div>
+      <div class="card"><h3>Pronósticos frente a lo ocurrido</h3><div id="verBox"></div><div class="fig" style="min-height:220px"><div id="verChart"></div></div></div>
+    </div>
+    <details class="card" style="margin-top:16px"><summary style="cursor:pointer;font-weight:600">Registro de la corrida</summary><pre id="logBox" class="small" style="white-space:pre-wrap"></pre></details>
+  </div>
+</section>
+
+<style>
+#shareDlg{position:fixed;inset:0;z-index:1500;background:rgba(2,6,16,.7);display:grid;place-items:center;padding:16px}
+#shareDlg .card{width:min(560px,100%);max-height:92vh;overflow:auto}
+#shareImg{width:100%;border-radius:14px;display:block;margin:10px 0}
+footer{padding:28px max(4vw,16px) 110px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
+footer a{color:var(--cyan)}
+nav.bottom{display:none}
+@media(max-width:760px){nav.bottom{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;bottom:0;left:0;right:0;z-index:950;background:color-mix(in srgb,var(--sf) 94%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.bottom a{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:58px;font-size:11px;color:var(--mut);text-decoration:none;gap:2px}nav.bottom a.on{color:var(--cyan)}nav.bottom span{font-size:19px}}
+</style>
+<div id="shareDlg" hidden role="dialog" aria-modal="true" aria-label="Compartir pronóstico">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3>Compartir pronóstico</h3><button class="btn iconbtn" id="shareClose" aria-label="Cerrar">✕</button></div>
+    <p class="small mut">Mantén presionada la imagen para guardarla, o copia el texto para WhatsApp.</p>
+    <img id="shareImg" alt="Tarjeta de pronóstico">
+    <div class="ctl"><button class="btn" id="copyTxt">Copiar texto</button><button class="btn" id="copyLink">Copiar enlace</button><button class="btn" id="dlPng" hidden>Descargar imagen</button><span class="small mut" id="shareMsg"></span></div>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <p><b>LIMA STORM WATCH</b> — Anticipa el clima. Protege lo que importa. Herramienta analítica independiente: ante emergencias sigue siempre los avisos de <a href="https://www.senamhi.gob.pe/?p=aviso-meteorologico">SENAMHI</a>, <a href="https://www.gob.pe/indeci">INDECI</a> y tu municipalidad. Emergencias: 115 (Bomberos) · 105 (Policía).</p>
+    <p>Fuentes: <a href="https://open-meteo.com/">Open-Meteo</a> (ECMWF, NOAA GFS/GEFS, DWD ICON, JMA; CC BY 4.0) · <a href="https://www.cpc.ncep.noaa.gov/">NOAA CPC</a> · <a href="https://enfen.imarpe.gob.pe/">ENFEN</a> · <a href="https://www.senamhi.gob.pe/">SENAMHI</a> · Límites © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Satélite: <a href="https://zoom.earth/places/peru/lima/">Zoom Earth</a>, <a href="https://www.star.nesdis.noaa.gov/GOES/sector.php?sat=G19&sector=nsa">GOES (NOAA)</a> · Lluvia satelital: <a href="https://gpm.nasa.gov/data/imerg">NASA GPM IMERG</a></p>
+    <p id="footMeta"></p>
+  </div>
+</footer>
+<nav class="bottom" aria-label="Navegación principal">
+  <a href="#inicio" class="on"><span>⌂</span>Inicio</a><a href="#mapa"><span>◎</span>Mapa</a><a href="#distritos"><span>▦</span>Distritos</a><a href="#nino"><span>≋</span>El Niño</a><a href="#alertas"><span>⚠</span>Alertas</a>
+</nav>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem('lsw_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('lsw_'+k,JSON.stringify(v))}catch(e){}}};
+const ND='N/D', LVN={verde:'Verde',amarillo:'Amarillo',naranja:'Naranja',rojo:'Rojo',gris:'Gris'};
+const LVT={verde:'Sin señales relevantes',amarillo:'Vigilancia',naranja:'Atención elevada',rojo:'Posible peligro',gris:'Información insuficiente'};
+const LVC={verde:'#22C55E',amarillo:'#FACC15',naranja:'#F97316',rojo:'#EF4444',gris:'#64748B'};
+const ORD={rojo:4,naranja:3,amarillo:2,verde:1,gris:0};
+const f1=v=>v==null?ND:Number(v).toLocaleString('es-PE',{minimumFractionDigits:1,maximumFractionDigits:1});
+const f0=v=>v==null?ND:Math.round(v).toLocaleString('es-PE');
+let D=null, GEO=null, sel=LS.get('sel','jesus-maria'), map=null, gl=null, tIdx=0, timer=null, layer=LS.get('layer','sem'), hz=24, cmp=new Set(), favOnly=false;
+const favs=new Set(LS.get('favs',[]));
+const charts={};
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const css=n=>{probe.style.color=`var(${n})`;return getComputedStyle(probe).color||'#94A3B8'};
+
+// ---------- tiempo (todas las horas vienen en hora local de Lima, sin zona)
+const addH=(iso,h)=>{const [d,t]=iso.split('T');const [Y,M,Dd]=d.split('-').map(Number);const H=+t.slice(0,2);const x=new Date(Date.UTC(Y,M-1,Dd,H+h));return x.toISOString().slice(0,13)+':00'};
+const DOW=['dom','lun','mar','mié','jue','vie','sáb'];
+const lbl=(iso,withDay=true)=>{if(!iso)return ND;const [d,t]=iso.split('T');const [Y,M,Dd]=d.split('-').map(Number);const w=new Date(Date.UTC(Y,M-1,Dd)).getUTCDay();return (withDay?DOW[w]+' '+Dd+' · ':'')+t.slice(0,5)};
+const limaNow=()=>new Date(Date.now()-5*3600e3);
+
+// ---------- iconos WMO (SVG en línea, animación discreta)
+function icon(code,day=1,size=80){
+  const c=code??-1, sun=`<circle cx="32" cy="28" r="11" fill="#FACC15"><animate attributeName="r" values="11;12;11" dur="4s" repeatCount="indefinite"/></circle>`;
+  const moon=`<path d="M38 16a13 13 0 1 0 8 22 11 11 0 0 1-8-22z" fill="#C7D2FE"/>`;
+  const cloud=(y=0,f='#CBD5E1')=>`<path d="M18 ${44+y}a9 9 0 0 1 1-18 12 12 0 0 1 23-2 8 8 0 0 1 4 20z" fill="${f}"/>`;
+  const drops=n=>Array.from({length:n},(_,i)=>`<line x1="${22+i*8}" y1="50" x2="${19+i*8}" y2="58" stroke="#00D4FF" stroke-width="2.4" stroke-linecap="round"><animate attributeName="y1" values="48;52;48" dur="${1+i*.2}s" repeatCount="indefinite"/></line>`).join('');
+  let g;
+  if(c===0||c===1) g=day?sun:moon;
+  else if(c===2) g=(day?`<g transform="translate(8,-6) scale(.8)">${sun}</g>`:`<g transform="translate(6,-6) scale(.8)">${moon}</g>`)+cloud(0);
+  else if(c===3) g=cloud(-4,'#94A3B8')+cloud(2);
+  else if(c===45||c===48) g=cloud(-6,'#94A3B8')+`<path d="M14 50h36M18 56h30" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>`;
+  else if(c>=51&&c<=57) g=cloud(-4)+drops(2);
+  else if((c>=61&&c<=67)||(c>=80&&c<=82)) g=cloud(-4,'#94A3B8')+drops(4);
+  else if(c>=95) g=cloud(-4,'#64748B')+`<path d="M34 44l-6 10h6l-4 9 10-13h-6l4-6z" fill="#FACC15"/>`;
+  else g=`<text x="32" y="40" text-anchor="middle" font-size="16" fill="#94A3B8">N/D</text>`;
+  return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" role="img" aria-label="${esc(wmoTxt(c))}">${g}</svg>`;
+}
+function wmoTxt(c){if(c==null||c<0)return 'Sin dato';if(c<=1)return 'Despejado';if(c===2)return 'Parcialmente nublado';if(c===3)return 'Nublado';if(c===45||c===48)return 'Neblina';if(c>=51&&c<=57)return 'Llovizna';if(c>=61&&c<=67)return 'Lluvia';if(c>=80&&c<=82)return 'Chubascos';if(c>=95)return 'Tormenta';return 'Otro'}
+
+// ---------- carga de datos
+async function getJSON(u){const r=await fetch(u+(u.includes('?')?'&':'?')+'v='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(u+' '+r.status);return r.json()}
+async function load(manual){
+  setConn('load');
+  try{
+    const [d,g]=await Promise.all([getJSON('data/data.json'),GEO?Promise.resolve(GEO):getJSON('data/geo.json')]);
+    const changed=!D||D.generado!==d.generado; D=d;GEO=g;
+    try{localStorage.setItem('lsw_cache',JSON.stringify({t:Date.now(),d:{...d}}))}catch(e){}
+    if(changed||manual) renderAll();
+    setConn('ok');
+  }catch(e){
+    console.warn(e);
+    if(!D){const c=LS.get('cache',null);if(c&&c.d){D=c.d;try{GEO=await getJSON('data/geo.json')}catch(_){}renderAll();setConn('cache');return}}
+    setConn(D?'cache':'off');
+    if(!D){$('#headline').textContent='No se pudieron cargar los datos';$('#subline').textContent='Revisa tu conexión. No se muestran datos inventados.'}
+  }
+}
+function ageH(){return D?(limaNow()-new Date(D.generado.slice(0,19)+'Z'))/36e5:99}
+function setConn(s){
+  const dot=$('#connDot'),t=$('#conn');dot.className='dot';
+  if(s==='load'){t.textContent='Actualizando…';return}
+  if(s==='off'){dot.classList.add('off');t.textContent='Sin conexión';return}
+  const a=ageH();
+  if(s==='cache'){dot.classList.add('stale');t.textContent='Datos en caché del dispositivo';}
+  else if(a>2){dot.classList.add('stale');t.textContent=`Datos con ${Math.round(a)} h de antigüedad`}
+  else t.textContent='Actualización automática activa';
+  $('#upd').textContent=D?`Corrida ${lbl(D.generado.slice(0,16))} · próxima ~${D.proxima.slice(11,16)}`:'';
+}
+
+// ---------- utilidades por distrito
+const dist=id=>D.distritos.find(x=>x.id===id)||D.distritos[0];
+const p24=d=>d.prob_ens?.h24?.['0.1']??d.prob_om?.h24??null;
+const p72=d=>d.prob_ens?.h72?.['0.1']??d.prob_om?.h72??null;
+const lvChip=l=>`<span class="chip lv lv-${l}">${LVN[l]} · ${LVT[l]}</span>`;
+function selectD(id,scroll){sel=id;LS.set('sel',id);renderHero();renderPanel();renderHours();renderModels();renderAtm(false);$$('.dc').forEach(c=>c.classList.toggle('sel',c.dataset.id===id));if(gl)styleMap();if(scroll){const d=dist(id);map&&map.flyTo([d.lat,d.lon],12,{duration:.6})}}
+
+// ---------- héroe y fondo dinámico
+function renderHero(){
+  const d=dist(sel),a=d.actual,s=D.resumen;
+  $('#headline').textContent=s.titular;
+  $('#subline').textContent=`${D.ciudad.conteo.amarillo+D.ciudad.conteo.naranja+D.ciudad.conteo.rojo} de 50 distritos con alguna señal de precipitación en 72 h. ${s.nota_nino}`;
+  $('#cityKpis').innerHTML=[
+    ['Nivel general',LVN[D.ciudad.nivel]],['Prob. máx. 72 h',f0(D.ciudad.prob_max_72h)+' %'],['Acum. máx. 72 h',f1(D.ciudad.pp_max_72h)+' mm'],
+    ['Avisos oficiales',String(D.oficial.avisos_vigentes.length)],['ENFEN',D.oficial.enfen.estado.replace(' de El Niño Costero','')],['Confianza',s.confianza]
+  ].map(([k,v])=>`<div class="kpi"><b class="num">${esc(v)}</b><span>${k}</span></div>`).join('');
+  $('#heroProb').textContent=p24(d)==null?ND:p24(d)+' %';
+  $('#heroIcon').innerHTML=icon(a.wmo,a.dia,88);
+  $('#heroKpis').innerHTML=[
+    ['Temperatura',f1(a.t)+' °C'],['Humedad',f0(a.hr)+' %'],['Acum. 24 h',f1(d.pronostico.h24)+' mm'],
+    ['Int. máx. 72 h',f1(d.int_max)+' mm/h'],['Ventana',d.ventana?lbl(d.ventana.desde):'—'],['Confianza',d.confianza]
+  ].map(([k,v])=>`<div class="kpi"><b class="num" style="font-size:18px">${esc(v)}</b><span>${k}</span></div>`).join('');
+  $('#heroNote').innerHTML=`${lvChip(d.semaforo)} <span>${esc(wmoTxt(a.wmo))} · condición de modelo a las ${esc((a.hora||'').slice(11,16))}</span>`;
+  // fondo: solo representa lluvia si el modelo indica precipitación ahora
+  const raining=(a.pp||0)>0, night=!a.dia, storm=a.wmo>=95;
+  $('#sky').className=storm?'sky-storm':raining?'sky-rain':night?'sky-night':(a.nub>=70?'sky-cloud':'sky-clear');
+  fx(raining?'rain':(a.nub>=70?'cloud':(night?'stars':'none')));
+}
+let fxRaf=0;
+function fx(kind){
+  cancelAnimationFrame(fxRaf);const cv=$('#skyfx'),c=cv.getContext('2d');
+  const R=()=>{cv.width=cv.clientWidth*devicePixelRatio;cv.height=cv.clientHeight*devicePixelRatio};R();
+  c.clearRect(0,0,cv.width,cv.height);
+  if(kind==='none'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const N=kind==='rain'?90:kind==='stars'?70:6, P=Array.from({length:N},()=>({x:Math.random(),y:Math.random(),s:.3+Math.random()}));
+  const step=()=>{c.clearRect(0,0,cv.width,cv.height);const W=cv.width,H=cv.height;
+    for(const p of P){
+      if(kind==='rain'){c.strokeStyle='rgba(160,220,255,.35)';c.lineWidth=1.2*devicePixelRatio;c.beginPath();c.moveTo(p.x*W,p.y*H);c.lineTo(p.x*W-2,p.y*H+14*p.s*devicePixelRatio);c.stroke();p.y+=.012*p.s;if(p.y>1){p.y=-.05;p.x=Math.random()}}
+      else if(kind==='stars'){c.fillStyle=`rgba(220,230,255,${.25+.35*Math.abs(Math.sin(Date.now()/1500+p.x*20))})`;c.fillRect(p.x*W,p.y*H*.7,1.6*devicePixelRatio,1.6*devicePixelRatio)}
+      else {c.fillStyle='rgba(203,213,225,.06)';c.beginPath();c.ellipse(p.x*W,p.y*H*.6,160*p.s*devicePixelRatio,40*p.s*devicePixelRatio,0,0,7);c.fill();p.x+=.0003*p.s;if(p.x>1.2)p.x=-.2}
+    }fxRaf=requestAnimationFrame(step)};step();
+}
+
+// ---------- reporte ejecutivo
+function renderReport(){
+  const r=D.resumen.respuestas, jm=dist('jesus-maria'), li=dist('lince');
+  const top=D.ciudad.top.slice(0,5).map(id=>dist(id).nombre).join(', ');
+  const ev=D.ciudad.llueve_ahora.length?D.ciudad.llueve_ahora.join(', '):'Ninguno en el análisis de modelo (sin estaciones en tiempo real).';
+  const qa=[
+    ['1. ¿Está lloviendo ahora en Lima?',r.llueve],['2. ¿En qué distritos hay evidencia de lluvia?',ev],
+    ['3. ¿Lloverá en las próximas horas?',r.proximas],['4. ¿Qué distritos tienen mayor probabilidad?',top],
+    ['5. ¿Cuándo podría empezar?',r.inicio],['6. ¿Cuánta lluvia se espera?',`Jesús María: ${f1(jm.pronostico.h24)} mm en 24 h y ${f1(jm.pronostico.h72)} mm en 72 h (rango P10–P90 del ensamble en 72 h: ${f1(jm.percentiles?.h72?.p10)}–${f1(jm.percentiles?.h72?.p90)} mm). Lince: ${f1(li.pronostico.h24)} mm en 24 h.`],
+    ['7. ¿Hay riesgo de aniegos, inundaciones o huaicos?',r.riesgo],['8. ¿Existe una alerta oficial?',r.oficial],
+    ['9. ¿Qué cambió desde la última actualización?',r.cambios],['10. ¿Cuál es el nivel de confianza?',`Confianza ${D.resumen.confianza} para Jesús María y Lince. ${D.resumen.modelos_lluvia.length?'Modelos con lluvia ≥0,5 mm en 72 h: '+D.resumen.modelos_lluvia.join(', ')+'.':''} ${D.resumen.modelos_secos.length?'Modelos secos: '+D.resumen.modelos_secos.join(', ')+'.':''}`]
+  ];
+  $('#qa').innerHTML=qa.map(([q,a])=>`<div><b>${q}</b>${esc(a)}</div>`).join('');
+  $('#repMeta').textContent=`Corrida ${lbl(D.generado.slice(0,16))} (hora de Lima) · datos descargados ${D.descargado?.slice(11,16)||ND} · hora base del pronóstico ${lbl(D.hora_base)}`;
+  const s=D.resumen;
+  $('#whyBox').innerHTML=`<div class="card"><h3>Favorecen la lluvia</h3><ul>${s.favorecen.map(x=>`<li>${esc(x)}</li>`).join('')||'<li>Ninguna variable relevante.</li>'}</ul></div>
+  <div class="card"><h3>Limitan la lluvia</h3><ul>${s.limitan.map(x=>`<li>${esc(x)}</li>`).join('')||'<li>Ninguna variable relevante.</li>'}</ul></div>
+  <div class="card"><h3>Modelos y vigilancia</h3><ul><li>Con lluvia (≥0,5 mm/72 h en Jesús María): ${esc(s.modelos_lluvia.join(', ')||'ninguno')}</li><li>Secos: ${esc(s.modelos_secos.join(', ')||'ninguno')}</li><li>Bajo vigilancia: ${esc(top)}</li><li>${esc(r.cambios)}</li></ul><p class="small mut">Explicación generada con reglas transparentes sobre los datos de esta corrida.</p></div>`;
+}
+
+// ---------- mapa
+const LAYERS={
+  sem:{n:'Semáforo analítico',t:false,u:'',src:'Reglas de esta plataforma sobre ensamble y multimodelo'},
+  p24:{n:'Probabilidad de lluvia 24 h',t:false,u:'%',max:100,src:'Ensamble ECMWF ENS + GEFS + ICON-EPS (≥0,1 mm)'},
+  p72:{n:'Probabilidad de lluvia 72 h',t:false,u:'%',max:100,src:'Ensamble ECMWF ENS + GEFS + ICON-EPS (≥0,1 mm)'},
+  a24:{n:'Precipitación pronosticada 24 h',t:false,u:'mm',max:5,src:'Open-Meteo best match'},
+  a72:{n:'Precipitación pronosticada 72 h',t:false,u:'mm',max:10,src:'Open-Meteo best match'},
+  hp:{n:'Probabilidad horaria (línea de tiempo)',t:true,u:'%',max:100,src:'Ensamble, fracción de miembros ≥0,1 mm/h'},
+  hpp:{n:'Precipitación horaria (línea de tiempo)',t:true,u:'mm/h',max:1,src:'Open-Meteo best match'},
+  ht:{n:'Temperatura',t:true,u:'°C',min:14,max:30,src:'Open-Meteo best match, 2 m'},
+  hr:{n:'Humedad relativa',t:true,u:'%',min:50,max:100,src:'Open-Meteo best match, 2 m'},
+  hv:{n:'Viento',t:true,u:'km/h',max:30,src:'Open-Meteo best match, 10 m'},
+  hg:{n:'Ráfagas',t:true,u:'km/h',max:45,src:'Open-Meteo best match, 10 m'},
+  hn:{n:'Nubosidad',t:true,u:'%',max:100,src:'Open-Meteo best match'},
+};
+function val(d,k){const h=d.horario;switch(layer){case'p24':return p24(d);case'p72':return p72(d);case'a24':return d.pronostico.h24;case'a72':return d.pronostico.h72;
+  case'hp':return h.ens_prob?.[k];case'hpp':return h.pp?.[k];case'ht':return h.t?.[k];case'hr':return h.hr?.[k];case'hv':return h.v?.[k];case'hg':return h.raf?.[k];case'hn':return h.nub?.[k]}}
+const RAMPS={rain:['#0F2747','#1E4E8C','#2979FF','#00D4FF','#00E5C3','#FACC15'],temp:['#2979FF','#00D4FF','#00E5C3','#FACC15','#F97316','#EF4444'],wind:['#0F2747','#2A5A8C','#8B5CF6','#F97316'],gray:['#1B2A44','#4B5B75','#94A3B8','#E2E8F0']};
+const rampOf=()=>layer==='ht'?RAMPS.temp:(layer==='hv'||layer==='hg')?RAMPS.wind:layer==='hn'?RAMPS.gray:RAMPS.rain;
+function colorFor(v){if(v==null)return '#334155';const L=LAYERS[layer],mn=L.min||0,x=Math.max(0,Math.min(1,(v-mn)/((L.max||1)-mn))),R=rampOf(),i=Math.min(R.length-2,Math.floor(x*(R.length-1))),f=x*(R.length-1)-i;return mix(R[i],R[i+1],f)}
+function mix(a,b,f){const p=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*f).toString(16).padStart(2,'0')).join('')}
+function initMap(){
+  if(map||typeof L==='undefined'){if(typeof L==='undefined')$('#map').innerHTML='<p style="padding:20px">No se pudo cargar la biblioteca del mapa.</p>';return}
+  map=L.map('map',{zoomControl:true,attributionControl:true,minZoom:9,maxZoom:15,zoomSnap:.5}).setView([-12.05,-76.95],10);
+  map.attributionControl.setPrefix('').addAttribution('Límites © OpenStreetMap · Datos Open-Meteo');
+  gl=L.geoJSON(GEO,{style:()=>({}),onEachFeature:(f,l)=>{l.on('click',()=>selectD(f.properties.id));l.on('mouseover',()=>l.setStyle({weight:2.5}));l.on('mouseout',()=>styleMap())}}).addTo(map);
+  map.fitBounds(gl.getBounds(),{padding:[10,10]});
+  D.distritos.forEach(d=>{const m=L.circleMarker([d.lat,d.lon],{radius:3,color:'#F8FAFC',weight:1,fillColor:'#00D4FF',fillOpacity:1}).addTo(map);m.bindTooltip(`${esc(d.nombre)} · punto representativo`);m.on('click',()=>selectD(d.id))});
+  new ResizeObserver(()=>map.invalidateSize()).observe($('#map'));
+}
+function styleMap(){
+  if(!gl)return;
+  gl.eachLayer(l=>{const d=dist(l.feature.properties.id);const v=layer==='sem'?null:val(d,tIdx);const fill=layer==='sem'?LVC[d.semaforo]:colorFor(v);
+    l.setStyle({fillColor:fill,fillOpacity:.72,color:d.id===sel?css('--cyan')||'#00D4FF':'rgba(5,11,24,.7)',weight:d.id===sel?3:.8});
+    const txt=layer==='sem'?`${LVN[d.semaforo]} — ${LVT[d.semaforo]}`:`${v==null?ND:(LAYERS[layer].u==='mm'||LAYERS[layer].u==='mm/h'?f1(v):f0(v))} ${LAYERS[layer].u}`;
+    l.bindTooltip(`<b>${esc(d.nombre)}</b><br>${esc(txt)}`,{sticky:true})});
+  if(gl.getLayers().find(l=>l.feature.properties.id===sel))gl.getLayers().find(l=>l.feature.properties.id===sel).bringToFront();
+  const L_=LAYERS[layer];
+  $('#legend').innerHTML=layer==='sem'?Object.keys(LVN).map(k=>`<span class="chip lv lv-${k}">${LVN[k]}</span>`).join(''):
+    `<span class="num">${L_.min||0} ${L_.u}</span><span class="ramp" style="background:linear-gradient(90deg,${rampOf().join(',')})"></span><span class="num">≥${L_.max} ${L_.u}</span>`;
+  $('#layerSrc').textContent=`Fuente: ${L_.src}. ${L_.t?'Hora mostrada: '+lbl(addH(D.hora_base,tIdx))+'.':'Valores para la ventana desde '+lbl(D.hora_base)+'.'} Corrida ${D.generado.slice(0,16).replace('T',' ')}. Los distritos que comparten celda de modelo muestran valores iguales.`;
+  $('#timebar').style.opacity=L_.t?1:.45;$('#tLabel').textContent=L_.t?lbl(addH(D.hora_base,tIdx)):'Capa sin tiempo';
+}
+function setT(i){const mx=+$('#tRange').value;tIdx=(i+mx+1)%(mx+1);$('#tslider').value=tIdx;styleMap()}
+function play(){if(timer){clearInterval(timer);timer=null;$('#tPlay').textContent='▶';$('#tPlay').setAttribute('aria-label','Reproducir pronóstico');return}
+  if(!LAYERS[layer].t){layer='hp';$('#layerSel').value='hp';LS.set('layer',layer)}
+  $('#tPlay').textContent='⏸';$('#tPlay').setAttribute('aria-label','Pausar');timer=setInterval(()=>setT(tIdx+1),+$('#tSpeed').value)}
+
+// ---------- panel por distrito
+function renderPanel(){
+  const d=dist(sel),a=d.actual,src='Open-Meteo best match';
+  const shared=d.comparte_celda_ens.length?`Comparte celda de ensamble (25 km) con ${d.comparte_celda_ens.length} distritos: sus probabilidades son idénticas.`:'Celda de ensamble propia.';
+  $('#distPanel').innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><h3 style="font-size:22px">${esc(d.nombre)}</h3><div class="small mut">${esc(d.zona)} · ${esc(d.provincia)} · ${d.lat.toFixed(3)}, ${d.lon.toFixed(3)} · ${f0(d.elev_m)} m</div></div>${icon(a.wmo,a.dia,56)}</div>
+  <div style="margin:10px 0">${lvChip(d.semaforo)}</div><p class="small" style="margin:0 0 10px">${esc(d.motivo)}</p>
+  <table class="mini" style="width:100%;border-collapse:collapse">
+  <tr><td>Temperatura / sensación</td><td class="r num">${f1(a.t)} / ${f1(a.st)} °C</td></tr>
+  <tr><td>Humedad / punto de rocío</td><td class="r num">${f0(a.hr)} % / ${f1(a.td)} °C</td></tr>
+  <tr><td>Viento / ráfagas</td><td class="r num">${f0(a.viento)} / ${f0(a.raf??a.rafaga)} km/h ${dirTxt(a.dir)}</td></tr>
+  <tr><td>Prob. lluvia 6 / 24 / 72 h</td><td class="r num">${f0(d.prob_ens?.h6?.['0.1'])} / ${f0(p24(d))} / ${f0(p72(d))} %</td></tr>
+  <tr><td>Acumulado 6 / 24 / 72 h</td><td class="r num">${f1(d.pronostico.h6)} / ${f1(d.pronostico.h24)} / ${f1(d.pronostico.h72)} mm</td></tr>
+  <tr><td>Acumulado 7 días</td><td class="r num">${f1(d.pronostico.d7)} mm</td></tr>
+  <tr><td>Estimado 24 h previas (modelo)</td><td class="r num">${f1(d.estimado_24h_previas)} mm</td></tr>
+  <tr><td>Hora estimada de inicio</td><td class="r num">${d.inicio?lbl(d.inicio):'—'}</td></tr>
+  <tr><td>Ventana de mayor vigilancia</td><td class="r num">${d.ventana?lbl(d.ventana.desde)+'–'+d.ventana.hasta.slice(11,16):'—'}</td></tr>
+  <tr><td>Confianza</td><td class="r">${esc(d.confianza)}</td></tr></table>
+  <p class="small mut" style="margin:.6em 0 0">Estación SENAMHI representativa: ${['jesus-maria','lince','pueblo-libre','brena','san-isidro','lima'].includes(d.id)?'Campo de Marte (Jesús María)':['la-molina','ate','santa-anita'].includes(d.id)?'A. von Humboldt (La Molina)':d.provincia==='Callao'?'Aeropuerto Jorge Chávez (CORPAC)':'sin estación de referencia cercana'} — sin datos en tiempo real accesibles. Celda de modelo ${d.celda_om.map(x=>x?.toFixed(3)).join(', ')}. ${shared} Fuente: ${src}; ensamble ${d.miembros} miembros.</p>
+  <div class="ctl"><button class="btn" data-share>Compartir este distrito</button><a class="btn" href="#horario">Pronóstico horario</a></div>`;
+  $('#distPanel [data-share]').onclick=openShare;
+}
+const dirTxt=g=>g==null?'':['N','NE','E','SE','S','SO','O','NO'][Math.round(g/45)%8];
+function renderTop(){
+  $('#topTbl').innerHTML='<tr><th>Distrito</th><th>Nivel</th><th class="r">P 72 h</th><th class="r">mm 72 h</th></tr>'+D.ciudad.top.map(id=>{const d=dist(id);return `<tr data-id="${esc(id)}" style="cursor:pointer"><td>${esc(d.nombre)}</td><td><span class="chip lv lv-${d.semaforo}">${LVN[d.semaforo]}</span></td><td class="r num">${f0(p72(d))} %</td><td class="r num">${f1(d.pronostico.h72)}</td></tr>`}).join('');
+  $$('#topTbl tr[data-id]').forEach(r=>r.onclick=()=>selectD(r.dataset.id,true));
+}
+
+// ---------- pronóstico horario
+function renderHours(){
+  const d=dist(sel),h=d.horario,n=Math.min(hz,h.t.length);
+  $('#hTitle').textContent='Pronóstico horario · '+d.nombre;
+  $('#hourCards').innerHTML=Array.from({length:n},(_,k)=>{const pr=h.ens_prob[k],pp=h.pp[k],t=addH(D.hora_base,k),day=+t.slice(11,13)>=6&&+t.slice(11,13)<18;
+    return `<div class="hr ${((pr||0)>=30||(pp||0)>=0.1)?'wet':''}"><div class="h num">${k===0?'Ahora':t.slice(11,16)}</div><div class="mut">${k===0||t.slice(11,13)==='00'?lbl(t).split(' · ')[0]:''}&nbsp;</div>${icon(h.wmo[k],day,40)}<div class="t num">${f0(h.t[k])}°</div><div class="num">💧 ${f0(pr)} %</div><div class="num">${f1(pp)} mm</div><div class="num mut">HR ${f0(h.hr[k])} %</div><div class="num mut">${f0(h.v[k])} km/h</div></div>`}).join('');
+  $('#hSrc').textContent=`Temperatura, humedad, viento y precipitación: Open-Meteo best match. Probabilidad (💧): fracción de ${d.miembros} miembros de ensamble con ≥0,1 mm/h. Horas en hora de Lima.`;
+  if(!$('#hourChartWrap').hidden)hourChart();
+}
+function hourChart(){
+  const d=dist(sel),h=d.horario,n=Math.min(hz,h.t.length),x=Array.from({length:n},(_,k)=>lbl(addH(D.hora_base,k)));
+  chart('hourChart',{tooltip:{trigger:'axis'},legend:{top:0,textStyle:{color:css('--mut')}},grid:{left:44,right:44,top:36,bottom:40},
+    xAxis:{type:'category',data:x,axisLabel:{color:css('--mut'),hideOverlap:true}},
+    yAxis:[{type:'value',name:'°C / %',axisLabel:{color:css('--mut')},splitLine:{lineStyle:{color:css('--line')}}},{type:'value',name:'mm',axisLabel:{color:css('--mut')},splitLine:{show:false}}],
+    series:[{name:'Temperatura (°C)',type:'line',smooth:true,showSymbol:false,data:h.t.slice(0,n),color:'#F97316'},
+      {name:'Prob. lluvia (%)',type:'line',showSymbol:false,areaStyle:{opacity:.18},data:h.ens_prob.slice(0,n),color:'#00D4FF'},
+      {name:'Humedad (%)',type:'line',showSymbol:false,data:h.hr.slice(0,n),color:'#8B5CF6',lineStyle:{type:'dashed'}},
+      {name:'Precipitación (mm)',type:'bar',yAxisIndex:1,data:h.pp.slice(0,n),color:'#00E5C3'}]});
+}
+
+// ---------- tarjetas y tabla de distritos
+function spark(a){const v=(a||[]).slice(0,72);if(!v.length)return '';const mx=Math.max(10,...v.map(x=>x||0)),W=200,H=30;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="M0 ${H} ${v.map((y,i)=>`L${(i/(v.length-1)*W).toFixed(1)} ${(H-(y||0)/mx*(H-2)).toFixed(1)}`).join(' ')} L${W} ${H}Z" fill="color-mix(in srgb,var(--cyan) 25%,transparent)" stroke="var(--cyan)" stroke-width="1.2"/></svg>`}
+function renderCards(){
+  const q=$('#fName').value.trim().toLowerCase(),z=$('#fZone').value,s=$('#fSort').value;
+  const norm=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+  let L_=D.distritos.filter(d=>(!q||norm(d.nombre).includes(norm(q)))&&(!z||d.zona===z)&&(!favOnly||favs.has(d.id)));
+  const key={riesgo:d=>ORD[d.semaforo]*1000+(p72(d)||0),prob:d=>p72(d)||0,pp:d=>d.pronostico.h72||0,nombre:null}[s];
+  L_.sort((a,b)=>(b.prioritario-a.prioritario)||(key?key(b)-key(a):a.nombre.localeCompare(b.nombre,'es')));
+  $('#dCards').innerHTML=L_.map(d=>`<div class="dc ${d.prioritario?'prio':''} ${d.id===sel?'sel':''}" data-id="${esc(d.id)}" role="button" tabindex="0" aria-label="${esc(d.nombre)}">
+    <div class="row"><b>${esc(d.nombre)}</b><button class="fav ${favs.has(d.id)?'on':''}" data-fav="${esc(d.id)}" aria-label="Favorito ${esc(d.nombre)}" aria-pressed="${favs.has(d.id)}">★</button></div>
+    <div class="row"><div><div class="p num">${f0(p72(d))}<small style="font-size:14px"> %</small></div><div class="small mut">prob. 72 h · ${f1(d.pronostico.h72)} mm</div></div>${icon(d.actual.wmo,d.actual.dia,44)}</div>
+    <div class="row small"><span class="num">${f1(d.actual.t)} °C</span><span>${d.ventana?'Pico '+d.ventana.desde.slice(11,16):'Sin ventana'}</span></div>
+    ${spark(d.horario.ens_prob)}
+    <div class="row small" style="margin-top:6px"><span class="chip lv lv-${d.semaforo}">${LVN[d.semaforo]}</span><span class="mut">Conf. ${esc(d.confianza)}</span></div>
+    <label class="small mut" style="display:flex;gap:6px;align-items:center;margin-top:6px;min-height:32px"><input type="checkbox" data-cmp="${esc(d.id)}" ${cmp.has(d.id)?'checked':''} style="min-height:auto;width:18px;height:18px"> Comparar</label></div>`).join('')||'<p class="mut">Ningún distrito coincide con el filtro.</p>';
+  $$('#dCards .dc').forEach(c=>{c.onclick=e=>{if(e.target.closest('[data-fav],[data-cmp],label'))return;selectD(c.dataset.id,true);location.hash='mapa'};c.onkeydown=e=>{if(e.key==='Enter')c.click()}});
+  $$('[data-fav]').forEach(b=>b.onclick=()=>{const id=b.dataset.fav;favs.has(id)?favs.delete(id):favs.add(id);LS.set('favs',[...favs]);renderCards()});
+  $$('[data-cmp]').forEach(b=>b.onchange=()=>{const id=b.dataset.cmp;b.checked?(cmp.size<4?cmp.add(id):(b.checked=false)):cmp.delete(id);$('#cmpN').textContent=cmp.size});
+}
+const COLS=[['Distrito',d=>d.nombre],['Provincia',d=>d.provincia],['Zona',d=>d.zona],['Latitud',d=>d.lat],['Longitud',d=>d.lon],
+  ['Temp. actual (°C)',d=>d.actual.t],['Humedad (%)',d=>d.actual.hr],['Punto de rocío (°C)',d=>d.actual.td],['Precip. observada',()=>'N/D (sin estaciones abiertas)'],
+  ['Prob. 6 h (%)',d=>d.prob_ens?.h6?.['0.1']],['Prob. 24 h (%)',p24],['Prob. 72 h (%)',p72],
+  ['Acum. 6 h (mm)',d=>d.pronostico.h6],['Acum. 24 h (mm)',d=>d.pronostico.h24],['Acum. 72 h (mm)',d=>d.pronostico.h72],['Int. máx. (mm/h)',d=>d.int_max],
+  ['Inicio estimado',d=>d.inicio?lbl(d.inicio):'—'],['Ventana mayor riesgo',d=>d.ventana?lbl(d.ventana.desde)+'–'+d.ventana.hasta.slice(11,16):'—'],
+  ['Consenso multimodelo',d=>{const m=Object.values(d.modelos);return m.length?`${m.filter(x=>(x.h72||0)>=0.5).length}/${m.length} con ≥0,5 mm`:'N/D'}],
+  ['Alerta oficial',()=>D.oficial.avisos_vigentes.length?D.oficial.avisos_vigentes.map(a=>'Aviso '+a.num).join('; '):'Ninguna vigente'],
+  ['Semáforo',d=>LVN[d.semaforo]],['Confianza',d=>d.confianza],['Fuente',()=>'Open-Meteo (best match, ENS, GEFS, ICON-EPS)'],['Actualización',()=>D.generado.slice(0,16).replace('T',' ')]];
+let sortCol=null,sortDir=1;
+function renderTable(){
+  let rows=[...D.distritos];if(sortCol!=null){const f=COLS[sortCol][1];rows.sort((a,b)=>{const x=f(a),y=f(b);return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'es'))*sortDir})}
+  const num=v=>typeof v==='number';
+  $('#fullTbl').innerHTML=`<thead><tr>${COLS.map((c,i)=>`<th class="${i>=3&&i<=16&&i!==8?'r':''}" data-c="${i}" scope="col">${c[0]}${sortCol===i?(sortDir>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(d=>`<tr>${COLS.map(([,f],i)=>{let v=f(d);const s=v==null?ND:num(v)?(i===3||i===4?v.toFixed(4):i>=12&&i<=15?f1(v):f0(v)):v;return `<td class="${num(v)?'r num':''}">${i===20?`<span class="chip lv lv-${d.semaforo}">${esc(s)}</span>`:esc(s)}</td>`}).join('')}</tr>`).join('')}</tbody>`;
+  $$('#fullTbl th').forEach(th=>th.onclick=()=>{const c=+th.dataset.c;sortDir=sortCol===c?-sortDir:1;sortCol=c;renderTable()});
+}
+function csv(){const q=v=>{const s=v==null?'N/D':String(v);return /[",;\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};return '﻿'+[COLS.map(c=>c[0]),...D.distritos.map(d=>COLS.map(([,f])=>f(d)))].map(r=>r.map(q).join(',')).join('\n')}
+function renderCmp(){
+  if(!cmp.size){$('#cmpWrap').hidden=true;return}
+  $('#cmpWrap').hidden=false;const ids=[...cmp],x=Array.from({length:72},(_,k)=>lbl(addH(D.hora_base,k)));
+  chart('cmpChart',{tooltip:{trigger:'axis'},legend:{top:0,textStyle:{color:css('--mut')}},grid:{left:40,right:16,top:36,bottom:40},xAxis:{type:'category',data:x,axisLabel:{color:css('--mut'),hideOverlap:true}},yAxis:{type:'value',name:'% prob. horaria',max:100,axisLabel:{color:css('--mut')},splitLine:{lineStyle:{color:css('--line')}}},
+    series:ids.map(id=>({name:dist(id).nombre,type:'line',showSymbol:false,smooth:true,data:dist(id).horario.ens_prob.slice(0,72)}))});
+}
+
+// ---------- modelos
+const MCOL={ecmwf_ifs:'#00D4FF',gfs_seamless:'#F97316',icon_seamless:'#22C55E',jma_seamless:'#8B5CF6'};
+function renderModels(){
+  const d=dist(sel),mi=D.modelos_info,x=Array.from({length:72},(_,k)=>lbl(addH(D.hora_base,k)));
+  $('#mSub').textContent=`${d.nombre} · ${Object.keys(d.modelos).length} modelos deterministas y ${d.miembros} miembros de ensamble · próximas 72 h desde ${lbl(D.hora_base)}.`;
+  const cum=a=>{let s=0;return a.map(v=>+(s+=v||0).toFixed(2))};
+  chart('mChart',{tooltip:{trigger:'axis'},legend:{top:0,textStyle:{color:css('--mut')}},grid:{left:40,right:16,top:40,bottom:40},xAxis:{type:'category',data:x,axisLabel:{color:css('--mut'),hideOverlap:true}},
+    yAxis:{type:'value',name:'mm acumulados',axisLabel:{color:css('--mut')},splitLine:{lineStyle:{color:css('--line')}}},
+    series:[...Object.entries(d.modelos).map(([m,v])=>({name:mi[m]?.nombre||m,type:'line',showSymbol:false,data:cum(v.serie),color:MCOL[m]})),
+      {name:'Ensamble (media)',type:'line',showSymbol:false,lineStyle:{type:'dashed'},data:cum(d.horario.ens_media.slice(0,72)),color:'#FACC15'}]});
+  const p10=d.horario.ens_p10.slice(0,72),p90=d.horario.ens_p90.slice(0,72);
+  chart('eChart',{tooltip:{trigger:'axis'},legend:{top:0,textStyle:{color:css('--mut')}},grid:{left:40,right:16,top:40,bottom:40},xAxis:{type:'category',data:x,axisLabel:{color:css('--mut'),hideOverlap:true}},
+    yAxis:{type:'value',name:'mm/h',axisLabel:{color:css('--mut')},splitLine:{lineStyle:{color:css('--line')}}},
+    series:[{name:'P10',type:'line',stack:'b',showSymbol:false,lineStyle:{opacity:0},data:p10},{name:'P10–P90',type:'line',stack:'b',showSymbol:false,lineStyle:{opacity:0},areaStyle:{color:'rgba(0,212,255,.25)'},data:p90.map((v,i)=>v==null?null:+(v-(p10[i]||0)).toFixed(2))},
+      {name:'Media',type:'line',showSymbol:false,data:d.horario.ens_media.slice(0,72),color:'#00E5C3'}]});
+  const pe=d.percentiles||{};
+  $('#mTbl').innerHTML=`<thead><tr><th>Modelo</th><th>Tipo</th><th>Resolución</th><th>Actualiza</th><th class="r">6 h</th><th class="r">24 h</th><th class="r">72 h</th><th class="r">7 d</th><th class="r">Máx. mm/h</th><th>Inicio</th></tr></thead><tbody>${
+    Object.entries(d.modelos).map(([m,v])=>`<tr><td><b style="color:${MCOL[m]}">●</b> ${esc(mi[m].nombre)}</td><td>Determinista</td><td>${esc(mi[m].resolucion)}</td><td>${esc(mi[m].frecuencia)}</td><td class="r num">${f1(v.h6)}</td><td class="r num">${f1(v.h24)}</td><td class="r num">${f1(v.h72)}</td><td class="r num">${f1(v.d7)}</td><td class="r num">${f1(v.max)}</td><td class="num">${v.inicio?lbl(v.inicio):'—'}</td></tr>`).join('')}
+    <tr><td><b style="color:#FACC15">●</b> Ensamble combinado</td><td>${d.miembros} miembros</td><td>13–25 km</td><td>cada 6–12 h</td><td class="r num">${f1(pe.h6?.p50)}</td><td class="r num">${f1(pe.h24?.p50)}</td><td class="r num">${f1(pe.h72?.p50)}</td><td class="r">—</td><td class="r">—</td><td class="num">${d.inicio?lbl(d.inicio):'—'}</td></tr></tbody>
+    <tfoot><tr><td colspan="10" class="small mut">Ensamble 72 h: media ${f1(pe.h72?.media)} · mediana ${f1(pe.h72?.p50)} · DE ${f1(pe.h72?.de)} · P10 ${f1(pe.h72?.p10)} · P25 ${f1(pe.h72?.p25)} · P75 ${f1(pe.h72?.p75)} · P90 ${f1(pe.h72?.p90)} · mín ${f1(pe.h72?.min)} · máx ${f1(pe.h72?.max)} mm. Proporción de miembros que superan 0,1 / 0,5 / 1 / 3 / 5 / 10 mm en 72 h: ${['0.1','0.5','1','3','5','10'].map(t=>f0(d.prob_ens?.h72?.[t])+' %').join(' / ')}. Miembros: ${Object.entries(mi).filter(([,v])=>v.tipo==='ensamble').map(([,v])=>v.nombre+' '+v.miembros).join(', ')}.</td></tr></tfoot>`;
+}
+function renderHeat(){
+  const ds=[...D.distritos].sort((a,b)=>a.zona.localeCompare(b.zona)||a.nombre.localeCompare(b.nombre,'es'));
+  const x=Array.from({length:72},(_,k)=>lbl(addH(D.hora_base,k))),pts=[];
+  ds.forEach((d,j)=>(d.horario.ens_prob||[]).slice(0,72).forEach((v,i)=>pts.push([i,j,v])));
+  chart('heat',{tooltip:{formatter:p=>`${esc(ds[p.value[1]].nombre)}<br>${esc(x[p.value[0]])}: ${p.value[2]} %`},grid:{left:150,right:16,top:10,bottom:70},
+    xAxis:{type:'category',data:x,axisLabel:{color:css('--mut'),hideOverlap:true}},yAxis:{type:'category',data:ds.map(d=>d.nombre),axisLabel:{color:css('--mut'),fontSize:11}},
+    visualMap:{min:0,max:100,orient:'horizontal',left:'center',bottom:0,inRange:{color:RAMPS.rain},textStyle:{color:css('--mut')},text:['100 %','0 %']},
+    series:[{type:'heatmap',data:pts}]});
+}
+
+// ---------- atmósfera
+const VARS=[
+  ['total_column_integrated_water_vapour','Agua precipitable (PWAT)','mm','Cantidad total de vapor en la columna de aire.','Sobre ~30 mm la atmósfera de Lima tiene humedad suficiente para lluvias más que lloviznas.','Columna integrada de vapor de agua; umbral local orientativo 30–40 mm.'],
+  ['relative_humidity_2m','Humedad relativa superficial','%','Qué tan cerca está el aire de saturarse junto al suelo.','Por encima de 90 % favorece neblina y llovizna.','HR a 2 m; con T−Td < 1 °C hay saturación superficial.'],
+  ['relative_humidity_700hPa','Humedad a 700 hPa (~3 km)','%','Humedad en capas medias, por encima de la inversión.','Capas medias secas impiden nubes profundas; húmedas permiten lluvia real.','RH700 > 70 % sugiere advección de humedad de origen continental o tropical.'],
+  ['dew_point_2m','Punto de rocío','°C','Temperatura a la que el aire se satura.','Rocíos altos (>20 °C) son raros en Lima y señalan aire tropical.','Td a 2 m; útil junto a T para estimar base de nubes.'],
+  ['cape','CAPE','J/kg','Energía disponible para que el aire ascienda.','Casi siempre es baja en Lima; valores >300 J/kg son inusuales.','Convective Available Potential Energy de superficie (GFS).'],
+  ['convective_inhibition','CIN','J/kg','Freno que impide el ascenso del aire.','Un CIN grande bloquea la convección aunque haya humedad.','Convective inhibition de superficie (GFS).'],
+  ['inversion','Inversión térmica costera','°C','Diferencia entre el aire a 0,8–1,5 km y el de superficie.','Positiva = tapa que atrapa nubes bajas y limita la lluvia a lloviznas.','max(T925, T850) − T2m. Proxy de la intensidad de la inversión de subsidencia.'],
+  ['pressure_msl','Presión a nivel del mar','hPa','Peso del aire sobre la ciudad.','Caídas sostenidas acompañan cambios de tiempo.','Presión reducida a nivel medio del mar (GFS).'],
+  ['cloud_cover_low','Nubosidad baja','%','Nubes por debajo de ~2 km (la “panza de burro”).','Es la fuente de las lloviznas típicas de Lima.','Cobertura de nubes bajas del modelo.'],
+  ['boundary_layer_height','Capa límite','m','Espesor de la capa de aire que se mezcla junto al suelo.','Una capa baja concentra humedad y nubes cerca de la superficie.','Altura de la capa límite planetaria (GFS).'],
+  ['wind_speed_850hPa','Viento a 850 hPa','km/h','Viento a ~1,5 km de altura.','Vientos del este en altura pueden traer humedad de la sierra.','Velocidad a 850 hPa; dirección en el modo científico.'],
+  ['vertical_velocity_700hPa','Velocidad vertical 700 hPa','m/s','Si el aire sube o baja a ~3 km.','Ascenso sostenido favorece nubes profundas.','Velocidad vertical (positiva = ascenso) a 700 hPa.'],
+];
+let sciMode=LS.get('sci',false);
+function renderAtm(full=true){
+  const A=D.atmosfera;if(!A){$('#vgrid').innerHTML='<p class="mut">Datos atmosféricos no disponibles en esta corrida.</p>';return}
+  const k=A.idx_ahora;$('#atmSub').textContent=`Punto: ${A.punto} · modelo ${A.modelo} · 48 h previas y 72 h siguientes. Variables del modelo, no radiosondeo.`;
+  if(full){$('#vgrid').innerHTML=VARS.map(([key,n,u,ex,imp,sci])=>{const s=A[key]||[];const v=s[k];const prev=s[Math.max(0,k-6)];const tr=v==null||prev==null?'':v>prev+.5?'↑ sube':v<prev-.5?'↓ baja':'→ estable';
+    return `<div class="card vcard"><h3><span>${n}</span><span class="v num">${v==null?ND:f1(v)} <small style="font-size:13px">${u}</small></span></h3><div class="small mut">${tr} (6 h) · disponible: ${s.filter(x=>x!=null).length}/${s.length} h</div>
+    <div class="fig"><div id="v_${key}"></div></div><p class="small cit" style="margin:.4em 0 0">${ex} ${imp}</p><p class="small sci" style="margin:.4em 0 0">${sci} Importancia para Lima: ${imp}</p><p class="small mut" style="margin:.3em 0 0">Fuente: ${esc(A.modelo)}</p></div>`}).join('');}
+  const x=A.time.map(t=>lbl(t));
+  VARS.forEach(([key,n,u])=>{const s=A[key]||[];chart('v_'+key,{grid:{left:38,right:8,top:10,bottom:24},tooltip:{trigger:'axis'},xAxis:{type:'category',data:x,axisLabel:{show:false}},yAxis:{type:'value',scale:true,axisLabel:{color:css('--mut'),fontSize:10},splitLine:{lineStyle:{color:css('--line')}}},
+    series:[{type:'line',showSymbol:false,data:s,areaStyle:{opacity:.15},color:'#00D4FF',name:`${n} (${u})`,markLine:{symbol:'none',silent:true,lineStyle:{color:'#FACC15'},label:{show:false},data:[{xAxis:k}]}}]})});
+  const lv=['2m','925hPa','850hPa','700hPa','500hPa'],T=[A.temperature_2m[k],A.temperature_925hPa[k],A.temperature_850hPa[k],A.temperature_700hPa[k],A.temperature_500hPa[k]],RH=[A.relative_humidity_2m[k],A.relative_humidity_925hPa[k],A.relative_humidity_850hPa[k],A.relative_humidity_700hPa[k],A.relative_humidity_500hPa[k]];
+  chart('profile',{tooltip:{trigger:'axis'},legend:{top:0,textStyle:{color:css('--mut')}},grid:{left:130,right:50,top:36,bottom:30},yAxis:{type:'category',data:['Superficie','925 hPa (~0,8 km)','850 hPa (~1,5 km)','700 hPa (~3 km)','500 hPa (~5,7 km)'],axisLabel:{color:css('--mut')}},
+    xAxis:[{type:'value',name:'°C',axisLabel:{color:css('--mut')},splitLine:{lineStyle:{color:css('--line')}}},{type:'value',name:'%',max:100,axisLabel:{color:css('--mut')},splitLine:{show:false}}],
+    series:[{name:'Temperatura (°C)',type:'line',data:T,color:'#F97316'},{name:'Humedad relativa (%)',type:'line',xAxisIndex:1,data:RH,color:'#00D4FF'}]});
+}
+
+// ---------- El Niño
+function renderNino(){
+  const O=D.oceano||{},w=O.semanal||[],last=w[w.length-1],E=D.oficial.enfen,ip=O.icen_proxy||[],lip=ip[ip.length-1];
+  $('#ninoStat').innerHTML=last?`<div class="small" style="opacity:.9">Anomalía Niño 1+2 · semana del ${esc(last.semana)}</div><div class="big num">+${f1(last.n12a)} °C</div><div>Temperatura ${f1(last.n12)} °C · Niño 3.4: +${f1(last.n34a)} °C · Niño 3: +${f1(last.n3a)} °C · Niño 4: +${f1(last.n4a)} °C</div><div class="small" style="margin-top:8px;opacity:.9">ICEN aproximado (${lip?esc(lip.y+'-'+String(lip.m).padStart(2,'0')):ND}): ${lip?f1(lip.v):ND} °C → ${esc(cat(lip?.v))} · ONI ${esc(O.oni?.at(-1)?.seas||'')} ${esc(O.oni?.at(-1)?.y||'')}: +${f1(O.oni?.at(-1)?.anom)} °C</div>`:'<p>Índices oceánicos no disponibles.</p>';
+  $('#enfenCard').innerHTML=`<div class="chip lv lv-naranja">Estado oficial ENFEN</div><h3 style="font-size:24px;margin-top:10px">${esc(E.estado)}</h3><p>${esc(E.titular)}</p><p class="small mut">${esc(E.detalle||'')}</p>
+   <p class="small">Comunicado oficial N° ${esc(E.comunicado)} · ${esc(E.fecha)} · próximo: ${esc(E.proximo||ND)}</p><a class="btn" href="${/^https:/.test(E.url)?esc(E.url):'https://enfen.imarpe.gob.pe/'}">Leer comunicado oficial</a>
+   <p class="small mut" style="margin-top:10px">Diferencias con eventos pasados: 1982-83 y 1997-98 fueron El Niño “canónicos” con lluvias extremas en la costa norte; 2017 fue un Niño costero corto e intenso con huaicos en Lima; 2023-24 fue costero y luego central. Máximos ONI: ${Object.entries(O.oni_max_eventos||{}).map(([k,v])=>esc(k)+' +'+f1(v)).join(' · ')} °C.</p>`;
+  if(w.length)chart('nWeekly',{tooltip:{trigger:'axis'},legend:{top:0,textStyle:{color:css('--mut')}},grid:{left:40,right:12,top:36,bottom:30},xAxis:{type:'category',data:w.map(r=>r.semana),axisLabel:{color:css('--mut'),hideOverlap:true}},yAxis:{type:'value',name:'°C',axisLabel:{color:css('--mut')},splitLine:{lineStyle:{color:css('--line')}}},
+    series:[['Niño 1+2','n12a','#EF4444'],['Niño 3','n3a','#F97316'],['Niño 3.4','n34a','#FACC15'],['Niño 4','n4a','#00D4FF']].map(([n,k,c])=>({name:n,type:'line',showSymbol:false,data:w.map(r=>r[k]),color:c}))});
+  const s=O.sst_diaria||[];if(s.length){const today=limaNow().toISOString().slice(0,10);chart('nSst',{tooltip:{trigger:'axis'},grid:{left:40,right:12,top:20,bottom:30},xAxis:{type:'category',data:s.map(r=>r.d),axisLabel:{color:css('--mut'),hideOverlap:true}},yAxis:{type:'value',scale:true,name:'°C',axisLabel:{color:css('--mut')},splitLine:{lineStyle:{color:css('--line')}}},
+    series:[{type:'line',name:'TSM diaria',showSymbol:false,data:s.map(r=>r.v),color:'#F97316',areaStyle:{opacity:.15},markLine:{symbol:'none',lineStyle:{color:'#94A3B8'},label:{formatter:'hoy',color:css('--mut')},data:[{xAxis:today}]}}]});$('#sstSrc').textContent=(O.sst_punto||'')+'. Incluye 7 días de pronóstico a la derecha de “hoy”.'}
+  const H=O.historicos_n12||{};const cols=['#64748B','#94A3B8','#8B5CF6','#2979FF','#00E5C3','#EF4444'];
+  chart('nHist',{tooltip:{trigger:'axis'},legend:{top:0,textStyle:{color:css('--mut')}},grid:{left:40,right:12,top:76,bottom:30},xAxis:{type:'category',data:Array.from({length:24},(_,i)=>['E','F','M','A','M','J','J','A','S','O','N','D'][i%12]+(i<12?'₀':'₁')),axisLabel:{color:css('--mut')}},yAxis:{type:'value',name:'°C',axisLabel:{color:css('--mut')},splitLine:{lineStyle:{color:css('--line')}}},
+    series:Object.entries(H).map(([k,v],i)=>({name:k,type:'line',showSymbol:false,data:v.map(r=>r.v),color:cols[i%cols.length],lineStyle:{width:k.includes('actual')?3.5:1.6}}))});
+  const oni=O.oni||[];chart('nOni',{tooltip:{trigger:'axis'},legend:{top:0,textStyle:{color:css('--mut')}},grid:{left:40,right:12,top:36,bottom:30},xAxis:{type:'category',data:oni.map(r=>r.seas+' '+r.y),axisLabel:{color:css('--mut'),hideOverlap:true}},yAxis:{type:'value',name:'°C',axisLabel:{color:css('--mut')},splitLine:{lineStyle:{color:css('--line')}}},
+    series:[{name:'ONI',type:'bar',data:oni.map(r=>({value:r.anom,itemStyle:{color:r.anom>=.5?'#EF4444':r.anom<=-.5?'#2979FF':'#64748B'}}))},{name:'ICEN aprox. (Niño 1+2)',type:'line',showSymbol:false,color:'#FACC15',data:oni.map(r=>{const m={DJF:1,JFM:2,FMA:3,MAM:4,AMJ:5,MJJ:6,JJA:7,JAS:8,ASO:9,SON:10,OND:11,NDJ:12}[r.seas];const f=ip.find(z=>z.y===r.y&&z.m===m);return f?f.v:null})}]});
+}
+const cat=v=>v==null?ND:v>3?'Cálido extraordinario':v>1.7?'Cálido fuerte':v>1?'Cálido moderado':v>.4?'Cálido débil':v>=-1?'Neutro':'Frío';
+
+// ---------- alertas, calidad, notificaciones
+function renderAlerts(){
+  const O=D.oficial,lv={verde:'var(--g)',amarillo:'var(--y)',naranja:'var(--o)',rojo:'var(--r)'};
+  const al=(a,st)=>`<div class="al" style="--lv:${st==='vigente'?'var(--o)':'var(--gr)'}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(a.fuente)} · Aviso N° ${esc(a.num)}</b><span class="chip" style="border:1px solid var(--line)">${st==='vigente'?'Vigente':'Finalizado'}</span></div><div>${esc(a.tipo)}</div><div class="small mut">${esc(a.alcance)} · ${esc(a.inicio)} → ${esc(a.fin)}</div><a class="small" style="color:var(--cyan)" href="${/^https:/.test(a.url)?esc(a.url):'https://www.senamhi.gob.pe/'}">Fuente oficial</a></div>`;
+  const chk=O.verificacion||{};
+  $('#offAl').innerHTML=(O.avisos_vigentes.length?O.avisos_vigentes.map(a=>al(a,'vigente')).join(''):`<div class="al" style="--lv:var(--g)"><b>Sin avisos vigentes registrados para Lima Metropolitana y Callao.</b><div class="small mut">${esc(O.nota)}</div></div>`)
+    +`<div class="al" style="--lv:var(--o)"><b>ENFEN · ${esc(O.enfen.estado)}</b><div class="small">Comunicado N° ${esc(O.enfen.comunicado)} (${esc(O.enfen.fecha)}). ${O.enfen.cambio?'<b>Nuevo comunicado detectado.</b>':''}</div></div>`
+    +`<details><summary class="small" style="cursor:pointer;margin:6px 0">Historial de avisos finalizados (${O.avisos_finalizados.length})</summary>${O.avisos_finalizados.map(a=>al(a,'fin')).join('')}</details>`
+    +`<p class="small mut">Verificación automática — ENFEN: ${chk.enfen?.ok?'correcta':'portal no accesible'} · SENAMHI: ${chk.senamhi?.ok?'correcta':'portal no accesible'} (${esc(chk.senamhi?.t||chk.enfen?.t||ND)}).</p>`;
+  const L_=D.distritos.filter(d=>d.semaforo!=='verde').sort((a,b)=>ORD[b.semaforo]-ORD[a.semaforo]||(p72(b)||0)-(p72(a)||0));
+  const groups={};L_.forEach(d=>{(groups[d.semaforo]??=[]).push(d)});
+  $('#anAl').innerHTML=(Object.entries(groups).map(([l,ds])=>`<div class="al" style="--lv:${lv[l]||'var(--gr)'}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${LVN[l]} · ${LVT[l]}</b><span class="small mut">${ds.length} distrito(s)</span></div>
+    <details><summary class="small" style="cursor:pointer;margin:4px 0">${esc(ds.slice(0,6).map(d=>d.nombre).join(', '))}${ds.length>6?' y '+(ds.length-6)+' más':''}</summary>${ds.map(d=>`<div class="small" style="margin:4px 0"><b>${esc(d.nombre)}</b> — ${esc(d.motivo)} Ventana: ${d.ventana?esc(lbl(d.ventana.desde)):'—'} · confianza ${esc(d.confianza)}</div>`).join('')}</details>
+    <div class="small mut">Fuente: ensamble (ECMWF ENS, GEFS, ICON-EPS) y multimodelo vía Open-Meteo. Corrida ${esc(D.generado.slice(0,16).replace('T',' '))}.</div></div>`).join('')||'<div class="al" style="--lv:var(--g)"><b>Todos los distritos en verde.</b></div>')
+    +(D.cambios.length?`<h3 style="margin-top:14px">Cambios frente a la corrida anterior</h3>${D.cambios.map(c=>`<div class="small">• ${esc(c.nombre)}: ${esc(c.tipo)} ${esc(String(c.antes))} → ${esc(String(c.ahora))}</div>`).join('')}`:'<p class="small mut">Sin cambios materiales frente a la corrida anterior.</p>');
+  const lvl=D.ciudad.nivel;
+  $('#recs').innerHTML=(lvl==='verde'||lvl==='amarillo'?['Mantente informado con los avisos de SENAMHI; las lloviznas pueden volver resbaladizas las pistas.','Revisa techos y canaletas antes del verano, especialmente con El Niño Costero activo.','Si vives cerca de quebradas (Chosica, Chaclacayo, Cieneguilla, Carabayllo, SJL alto), identifica rutas de evacuación.']
+    :['Evita cruzar cauces y quebradas durante y después de la lluvia.','Asegura techos livianos y despeja desagües y canaletas.','Ten lista una mochila de emergencia y sigue las indicaciones de INDECI y tu municipalidad.']).map(t=>`<li>${esc(t)}</li>`).join('');
+}
+function renderQuality(){
+  const Q=D.calidad;
+  $('#srcTbl').innerHTML='<tr><th>Fuente</th><th>Estado</th><th class="r">s</th></tr>'+Object.entries(Q.fuentes).map(([k,v])=>`<tr><td>${esc(k)}<div class="small mut">${esc(v.url)}</div></td><td>${v.ok?'✓ operativa':'✕ '+esc(v.error||'error')}</td><td class="r num">${v.segundos??''}</td></tr>`).join('')
+    +`<tr><td>ENFEN (portal)</td><td>${D.oficial.verificacion?.enfen?.ok?'✓':'✕ no accesible; se conserva el último estado verificado'}</td><td></td></tr><tr><td>SENAMHI (avisos)</td><td>${D.oficial.verificacion?.senamhi?.ok?'✓':'✕ no accesible; se conserva el último estado verificado'}</td><td></td></tr>`
+    +`<tr><td colspan="3" class="small mut">Cobertura: ${Q.distritos}/50 distritos · ${Q.con_ensamble} con ensamble · ${Q.con_multimodelo} con ≥3 modelos · ${Q.celdas_ensamble} celdas únicas de ensamble. Corrida ${esc(D.generado)}; datos de hace ${ageH().toFixed(1)} h.</td></tr>`;
+  $('#naList').innerHTML=Object.entries(Q.no_disponible).map(([k,v])=>`<li><b>${esc(k)}:</b> ${esc(v)}</li>`).join('');
+  $('#warnList').innerHTML=Q.advertencias.map(w=>`<li>${esc(w)}</li>`).join('');
+  const V=D.verificacion;
+  $('#verBox').innerHTML=!V?'<p class="small mut">Sin registro de verificación.</p>':V.suficiente?`<p class="small">${V.n} pares evaluados · POD ${V.POD??ND} · FAR ${V.FAR??ND} · CSI ${V.CSI??ND} · MAE ${f1(V.MAE)} mm · Brier ${V.Brier??ND} · BSS ${V.BSS??ND}</p><p class="small mut">Aciertos ${V.aciertos} · falsas alarmas ${V.falsas_alarmas} · no detectados ${V.no_detectados}. Referencia: ${esc(V.referencia)}</p>`
+    :`<p class="small">${esc(V.nota)} Pares acumulados: ${V.n}.</p><p class="small mut">El historial crece con cada corrida automática; no se muestran métricas sin datos suficientes.</p>`;
+  $('#logBox').textContent=(D.registro||[]).map(l=>`${l.t} [${l.nivel}] ${l.fuente}: ${l.msg}`).join('\n')||'Corrida sin errores.';
+  $('#footMeta').textContent=`Generado ${D.generado} · ${D.zona_horaria} · Hora de observación: no aplica (sin estaciones) · Hora de publicación del modelo: ver Comparador · Hora de descarga: ${D.descargado} · Hora de procesamiento: ${D.generado} · Hora de visualización: se muestra arriba.`;
+  getJSON('data/history.json').then(h=>{const runs=h.corridas||[];if(!runs.length)return;const jm=runs.map(r=>r.d.find(x=>x[0]===sel)||r.d.find(x=>x[0]==='jesus-maria'));
+    chart('verChart',{tooltip:{trigger:'axis'},legend:{top:0,textStyle:{color:css('--mut')}},grid:{left:40,right:40,top:36,bottom:30},xAxis:{type:'category',data:runs.map(r=>r.t.slice(5,16).replace('T',' ')),axisLabel:{color:css('--mut'),hideOverlap:true}},
+      yAxis:[{type:'value',name:'mm',axisLabel:{color:css('--mut')},splitLine:{lineStyle:{color:css('--line')}}},{type:'value',name:'%',max:100,axisLabel:{color:css('--mut')},splitLine:{show:false}}],
+      series:[{name:'Pronóstico 24 h',type:'line',data:jm.map(x=>x?.[1]),color:'#00D4FF'},{name:'Estimado 24 h previas',type:'line',data:jm.map(x=>x?.[5]),color:'#FACC15'},{name:'Prob. 72 h',type:'line',yAxisIndex:1,data:jm.map(x=>x?.[2]),color:'#8B5CF6',lineStyle:{type:'dashed'}}]})}).catch(()=>{});
+}
+function renderNotifs(){
+  const items=[];
+  if(D.oficial.enfen.cambio)items.push(['ENFEN','Nuevo comunicado oficial '+D.oficial.enfen.comunicado]);
+  D.oficial.avisos_vigentes.forEach(a=>items.push(['SENAMHI','Aviso N° '+a.num+': '+a.tipo+' ('+a.inicio+' → '+a.fin+')']));
+  D.cambios.slice(0,12).forEach(c=>items.push(['Cambio',`${c.nombre}: ${c.tipo} ${c.antes} → ${c.ahora}`]));
+  const seen=LS.get('seen','');const fresh=seen!==D.generado&&items.length;
+  $('#bellN').hidden=!fresh;$('#bellN').textContent=items.length;
+  $('#notifs').innerHTML=`<h3>Notificaciones</h3><p class="small mut">Reporte de la corrida ${esc(D.generado.slice(0,16).replace('T',' '))}. Se genera un reporte cada hora aunque no haya cambios.</p>`+(items.length?items.map(([k,t])=>`<div class="al" style="--lv:var(--cyan)"><b class="small">${esc(k)}</b><div class="small">${esc(t)}</div></div>`).join(''):'<p>Sin cambios materiales ni avisos nuevos.</p>')+`<p class="small mut">Qué hacer: revisa el Centro de alertas y la fuente oficial de cada aviso.</p>`;
+}
+
+// ---------- compartir
+function openShare(){
+  const d=dist(sel),c=document.createElement('canvas');c.width=1080;c.height=1080;const g=c.getContext('2d');
+  const grd=g.createLinearGradient(0,0,1080,1080);grd.addColorStop(0,'#0B2E66');grd.addColorStop(1,'#050B18');g.fillStyle=grd;g.fillRect(0,0,1080,1080);
+  g.fillStyle='#00D4FF';g.font='800 40px Manrope,sans-serif';g.fillText('LIMA STORM WATCH',70,110);
+  g.fillStyle='#94A3B8';g.font='500 28px Inter,sans-serif';g.fillText('Inteligencia meteorológica para Lima y Callao',70,155);
+  g.fillStyle='#F8FAFC';g.font='800 84px Manrope,sans-serif';g.fillText(d.nombre,70,300);
+  g.font='800 230px Manrope,sans-serif';g.fillText((p24(d)??'--')+'%',62,540);
+  g.font='500 34px Inter,sans-serif';g.fillStyle='#C9D6E8';g.fillText('probabilidad de lluvia en 24 h (≥0,1 mm)',70,600);
+  const rows=[['Acumulado 24 h',f1(d.pronostico.h24)+' mm'],['Temperatura',f1(d.actual.t)+' °C'],['Ventana',d.ventana?lbl(d.ventana.desde):'Sin ventana'],['Nivel de vigilancia',LVN[d.semaforo]+' · '+LVT[d.semaforo]]];
+  rows.forEach(([k,v],i)=>{g.fillStyle='#94A3B8';g.font='500 30px Inter';g.fillText(k,70,690+i*62);g.fillStyle='#F8FAFC';g.font='700 34px Inter';g.fillText(v,470,690+i*62)});
+  g.fillStyle=LVC[d.semaforo];g.fillRect(70,950,940,8);
+  g.fillStyle='#94A3B8';g.font='500 24px Inter';g.fillText(`Corrida ${D.generado.slice(0,16).replace('T',' ')} (Lima) · Fuente: Open-Meteo, ensamble ECMWF/GEFS/ICON`,70,1000);
+  g.fillText('Análisis independiente. Avisos oficiales: SENAMHI.',70,1036);
+  $('#shareImg').src=c.toDataURL('image/png');$('#shareImg').dataset.b64=c.toDataURL('image/png');
+  $('#shareDlg').hidden=false;$('#shareMsg').textContent='';$('#shareClose').focus();
+}
+const shareText=()=>{const d=dist(sel);return `🌦 LIMA STORM WATCH — ${d.nombre}\nProb. de lluvia 24 h: ${p24(d)??ND} % · Acum. 24 h: ${f1(d.pronostico.h24)} mm\nTemperatura: ${f1(d.actual.t)} °C · Vigilancia: ${LVN[d.semaforo]}\n${d.ventana?'Ventana: '+lbl(d.ventana.desde)+'\n':''}Corrida ${D.generado.slice(0,16).replace('T',' ')} (Lima). Fuente: Open-Meteo. Avisos oficiales: SENAMHI.\n${location.href.split('#')[0]}`};
+async function copy(t,msgEl){try{await navigator.clipboard.writeText(t);msgEl.textContent='Copiado.'}catch(e){msgEl.textContent='No se pudo copiar automáticamente.'}}
+
+// ---------- gráficos
+function chart(id,opt){const el=document.getElementById(id);if(!el||typeof echarts==='undefined')return;
+  let c=charts[id];if(c&&c.getDom()!==el){c.dispose();c=null}
+  if(!c){c=charts[id]=echarts.init(el,null,{renderer:'canvas'});const ro=new ResizeObserver(()=>c.resize());ro.observe(el)}
+  opt.textStyle={fontFamily:'Inter, sans-serif',color:css('--ink')};opt.animation=!matchMedia('(prefers-reduced-motion: reduce)').matches;c.setOption(opt,true)}
+
+// ---------- render total
+function renderAll(){
+  $('#dlist').innerHTML=D.distritos.map(d=>`<option value="${esc(d.nombre)}">`).join('');
+  $('#heroSel').innerHTML=D.distritos.slice().sort((a,b)=>(b.prioritario-a.prioritario)||a.nombre.localeCompare(b.nombre,'es')).map(d=>`<option value="${esc(d.id)}">${esc(d.nombre)}</option>`).join('');
+  if(!D.distritos.some(d=>d.id===sel))sel='jesus-maria';$('#heroSel').value=sel;
+  $('#fZone').innerHTML='<option value="">Todas las zonas</option>'+[...new Set(D.distritos.map(d=>d.zona))].map(z=>`<option>${esc(z)}</option>`).join('');
+  $('#layerSel').innerHTML=Object.entries(LAYERS).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');$('#layerSel').value=layer;
+  $('#hzBtns').innerHTML=[[6,'6 h'],[12,'12 h'],[24,'24 h'],[48,'48 h'],[72,'72 h'],[168,'7 días']].map(([v,t])=>`<button class="btn ${v===hz?'on':''}" data-hz="${v}" aria-pressed="${v===hz}">${t}</button>`).join('');
+  $$('[data-hz]').forEach(b=>b.onclick=()=>{hz=+b.dataset.hz;$$('[data-hz]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});renderHours()});
+  document.body.classList.toggle('scimode',sciMode);
+  renderHero();renderReport();initMap();styleMap();renderPanel();renderTop();renderHours();renderCards();renderTable();renderModels();renderHeat();renderAtm();renderNino();renderAlerts();renderQuality();renderNotifs();renderCmp();
+}
+
+// ---------- eventos
+$('#heroSel').onchange=e=>selectD(e.target.value,true);
+$('#search').onchange=e=>{const n=e.target.value.trim().toLowerCase();const d=D&&D.distritos.find(x=>x.nombre.toLowerCase()===n||x.nombre.toLowerCase().startsWith(n));if(d){selectD(d.id,true);location.hash='mapa';e.target.value=''}};
+$('#layerSel').onchange=e=>{layer=e.target.value;LS.set('layer',layer);styleMap()};
+$('#tslider').oninput=e=>{if(!LAYERS[layer].t){layer='hp';$('#layerSel').value='hp'}setT(+e.target.value)};
+$('#tPrev').onclick=()=>setT(tIdx-1);$('#tNext').onclick=()=>setT(tIdx+1);$('#tPlay').onclick=play;
+$('#tSpeed').onchange=()=>{if(timer){play();play()}};$('#tRange').onchange=e=>{$('#tslider').max=e.target.value;setT(Math.min(tIdx,+e.target.value))};
+$('#viewCards').onclick=()=>{$('#hourCards').hidden=false;$('#hourChartWrap').hidden=true;$('#viewCards').classList.add('on');$('#viewChart').classList.remove('on');$('#viewCards').setAttribute('aria-pressed',true);$('#viewChart').setAttribute('aria-pressed',false)};
+$('#viewChart').onclick=()=>{$('#hourCards').hidden=true;$('#hourChartWrap').hidden=false;$('#viewChart').classList.add('on');$('#viewCards').classList.remove('on');$('#viewChart').setAttribute('aria-pressed',true);$('#viewCards').setAttribute('aria-pressed',false);hourChart()};
+['#fName','#fZone','#fSort'].forEach(s=>$(s).addEventListener(s==='#fName'?'input':'change',renderCards));
+$('#fFav').onclick=e=>{favOnly=!favOnly;e.currentTarget.setAttribute('aria-pressed',favOnly);e.currentTarget.classList.toggle('on',favOnly);renderCards()};
+$('#cmpBtn').onclick=()=>{renderCmp();if(!cmp.size)$('#csvMsg').textContent='Marca “Comparar” en hasta 4 tarjetas.'};
+$('#csvCopy').onclick=()=>copy(csv(),$('#csvMsg'));
+$('#csvBtn').onclick=async()=>{try{const dl=await window.claude?.use?.('downloads');if(dl){await dl.save({filename:'lima-storm-watch-'+D.generado.slice(0,13)+'.csv',data:csv()});$('#csvMsg').textContent='Archivo generado.';return}}catch(e){}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv'}));a.download='lima-storm-watch.csv';document.body.appendChild(a);a.click();a.remove();$('#csvMsg').textContent='Descarga iniciada (si tu navegador la bloquea, usa Copiar CSV).'}catch(e){$('#csvMsg').textContent='Descarga no permitida aquí; usa Copiar CSV.'}};
+$('#modeCit').onclick=()=>{sciMode=false;LS.set('sci',false);document.body.classList.remove('scimode');$('#modeCit').classList.add('on');$('#modeSci').classList.remove('on');$('#modeCit').setAttribute('aria-pressed',true);$('#modeSci').setAttribute('aria-pressed',false)};
+$('#modeSci').onclick=()=>{sciMode=true;LS.set('sci',true);document.body.classList.add('scimode');$('#modeSci').classList.add('on');$('#modeCit').classList.remove('on');$('#modeSci').setAttribute('aria-pressed',true);$('#modeCit').setAttribute('aria-pressed',false)};
+if(sciMode)setTimeout(()=>$('#modeSci').click(),0);
+$('#themeBtn').onclick=()=>{const r=document.documentElement,cur=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=cur==='dark'?'light':'dark';LS.set('theme',r.dataset.theme);if(D)renderAll()};
+{const t=LS.get('theme',null);if(t)document.documentElement.dataset.theme=t}
+$('#bellBtn').onclick=()=>{const n=$('#notifs');n.hidden=!n.hidden;$('#bellBtn').setAttribute('aria-expanded',!n.hidden);if(D){LS.set('seen',D.generado);$('#bellN').hidden=true}};
+document.addEventListener('click',e=>{if(!e.target.closest('#notifs,#bellBtn'))$('#notifs').hidden=true});
+$('#shareBtn').onclick=()=>D&&openShare();$('#shareClose').onclick=()=>$('#shareDlg').hidden=true;
+$('#shareDlg').onclick=e=>{if(e.target.id==='shareDlg')$('#shareDlg').hidden=true};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#shareDlg').hidden=true;$('#notifs').hidden=true}if(e.target.tagName!=='INPUT'&&e.target.tagName!=='SELECT'){if(e.key==='ArrowRight'&&document.activeElement===$('#map'))setT(tIdx+1)}});
+$('#copyTxt').onclick=()=>copy(shareText(),$('#shareMsg'));$('#copyLink').onclick=()=>copy(location.href.split('#')[0],$('#shareMsg'));
+$('#refreshBtn').onclick=()=>load(true);
+// navegación inferior: resalta la sección visible
+const secs=['inicio','mapa','distritos','nino','alertas'];
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)$$('nav.bottom a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id))}),{rootMargin:'-45% 0px -50% 0px'});
+secs.forEach(s=>io.observe(document.getElementById(s)));
+// reloj de Lima
+const tick=()=>{const n=limaNow();$('#clock').textContent=n.toISOString().slice(11,16)+' Lima';if(D)setConn('ok')};setInterval(tick,30000);tick();
+// intro (una vez por dispositivo)
+if(!LS.get('intro',false)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const it=$('#intro');it.hidden=false;const end=()=>{it.classList.add('out');LS.set('intro',true);setTimeout(()=>it.remove(),700)};$('#skipIntro').onclick=end;
+  const m=['Sudamérica','Perú','Lima Metropolitana y Callao','Activando capas meteorológicas…'];m.forEach((t,i)=>setTimeout(()=>{$('#introMsg').textContent=t},i*750));setTimeout(end,3300)}else $('#intro').remove();
+// PWA: el registro del service worker solo funciona fuera de marcos aislados
+if('serviceWorker' in navigator&&window.top===window&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+load();
+setInterval(()=>load(false),15*60*1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ageH()>1)load(false)});
+}
+</script>
+</body>
+</html>

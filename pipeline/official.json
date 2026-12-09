@@ -1,0 +1,55 @@
+{
+ "enfen": {
+  "estado": "Alerta de El Niño Costero",
+  "comunicado": "21-2026",
+  "fecha": "30 noviembre 2026",
+  "titular": "La magnitud extraordinaria de El Niño Costero continuaría hasta febrero de 2027.",
+  "proximo": "lunes 14 de diciembre de 2026",
+  "url": "https://enfen.imarpe.gob.pe/download/comunicado-oficial-enfen-n-21-2026-2",
+  "detalle": "Comunicado N° 20-2026 (13-nov): El Niño costero, iniciado en marzo de 2026, se mantendría con magnitud extraordinaria hasta febrero de 2027 y se debilitaría hasta julio de 2027; precipitaciones por encima de lo normal de noviembre 2026 a enero 2027.",
+  "cambio": false
+ },
+ "avisos_vigentes": [],
+ "avisos_finalizados": [
+  {
+   "num": "501",
+   "tipo": "Lluvias de moderada a fuerte intensidad",
+   "inicio": "2026-12-06",
+   "fin": "2026-12-06",
+   "alcance": "89 provincias de 12 regiones, incluida la región Lima (zonas altas)",
+   "fuente": "SENAMHI",
+   "url": "https://www.senamhi.gob.pe/?p=aviso-meteorologico"
+  },
+  {
+   "num": "s/n",
+   "tipo": "Lloviznas de moderada a fuerte intensidad en el litoral",
+   "inicio": "2026-12-03",
+   "fin": "2026-12-05",
+   "alcance": "Litoral (principalmente costa sur); incluye Lima y Callao",
+   "fuente": "SENAMHI",
+   "url": "https://www.senamhi.gob.pe/?p=aviso-meteorologico"
+  },
+  {
+   "num": "489",
+   "tipo": "Incremento de temperatura nocturna (17–24 °C)",
+   "inicio": "2026-11-29",
+   "fin": "2026-12-02",
+   "alcance": "Costa central, incluidos Lima y Callao",
+   "fuente": "SENAMHI",
+   "url": "https://www.senamhi.gob.pe/?p=aviso-meteorologico"
+  }
+ ],
+ "nota": "Avisos verificados manualmente el 8-dic-2026. El pipeline intenta actualizar ENFEN y SENAMHI en cada corrida; si el portal no responde, se conserva este estado y se declara en Calidad de datos.",
+ "verificacion": {
+  "enfen": {
+   "ok": false,
+   "t": "2026-12-08T20:03-05:00",
+   "error": "https://enfen.imarpe.gob.pe/downloads/comunicados/… → HTTP Error 403: Forbidden"
+  },
+  "senamhi": {
+   "ok": false,
+   "t": "2026-12-08T20:03-05:00",
+   "error": "https://www.senamhi.gob.pe/?p=aviso-meteorologico… → <urlopen error [Errno 104] Connection reset by peer>"
+  }
+ }
+}

@@ -1,0 +1,4 @@
+raw/latest.json.gz
+raw/_geo_test.json
+__pycache__/
+*.pyc
