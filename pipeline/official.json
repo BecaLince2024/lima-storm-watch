@@ -43,12 +43,12 @@
  "verificacion": {
   "enfen": {
    "ok": false,
-   "t": "2026-12-31T22:43-05:00",
+   "t": "2027-01-01T07:34-05:00",
    "error": "https://enfen.imarpe.gob.pe/downloads/comunicados/… → HTTP Error 403: Forbidden"
   },
   "senamhi": {
    "ok": false,
-   "t": "2026-12-31T22:45-05:00",
+   "t": "2027-01-01T07:36-05:00",
    "error": "https://www.senamhi.gob.pe/?p=aviso-meteorologico… → <urlopen error timed out>"
   }
  }
